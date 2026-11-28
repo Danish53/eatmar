@@ -1,0 +1,32 @@
+const month = (offset) => {
+  const now=new Date()
+  return new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+offset,1)).toISOString().slice(0,7)
+}
+export const billingMonth = month(0)
+export const billingFixtures = {
+  plans:[
+    {id:'DEMO-PLAN-START',name:'Starter',code:'START',cycle:'Monthly',price:149,currency:'AED',users:5,entities:1,invoices:500,api:2000,storage:10,support:'Standard',status:'Active',features:['ASP Portal','API access'],restrictions:'Single legal entity.'},
+    {id:'DEMO-PLAN-GROUP',name:'Group',code:'GROUP',cycle:'Yearly',price:3600,currency:'AED',users:25,entities:5,invoices:2000,api:10000,storage:50,support:'Priority',status:'Active',features:['ASP Portal','API access','ERP integration'],restrictions:'SFTP requires a separate agreement.'},
+  ],
+  accounts:[
+    {id:'DEMO-BA-01',name:'Juniper group account',tenantId:'sample-tenant-01',payerName:'Example Commercial Services',payerRef:'DEMO-PAYER-01',agreement:'DEMO-AGREEMENT-01',model:'Group Billing',entityIds:['sample-tenant-01','sample-tenant-02'],status:'Active'},
+    {id:'DEMO-BA-02',name:'Acacia individual account',tenantId:'sample-tenant-04',payerName:'Sample Acacia Services',payerRef:'DEMO-PAYER-02',agreement:'DEMO-AGREEMENT-02',model:'Individual Billing',entityIds:['sample-tenant-04'],status:'Active'},
+  ],
+  subscriptions:[
+    {id:'DEMO-SUB-01',accountId:'DEMO-BA-01',planId:'DEMO-PLAN-GROUP',rate:3600,cycle:'Yearly',start:month(-2)+'-01',renewal:month(10)+'-01',status:'Active'},
+    {id:'DEMO-SUB-02',accountId:'DEMO-BA-02',planId:'DEMO-PLAN-START',rate:149,cycle:'Monthly',start:billingMonth+'-01',renewal:month(1)+'-01',status:'Trial'},
+  ],
+  invoices:[
+    {id:'DEMO-BI-01',number:'DEMO-BILL-001',issuer:'Example ASP Billing LLC',issuerId:'DEMO-ISSUER-01',payerName:'Example Commercial Services',payerRef:'DEMO-PAYER-01',accountId:'DEMO-BA-01',subscriptionId:'DEMO-SUB-01',issued:month(-1)+'-01',due:month(-1)+'-15',amount:3600,currency:'AED',status:'Paid'},
+    {id:'DEMO-BI-02',number:'DEMO-BILL-002',issuer:'Example ASP Billing LLC',issuerId:'DEMO-ISSUER-01',payerName:'Sample Acacia Services',payerRef:'DEMO-PAYER-02',accountId:'DEMO-BA-02',subscriptionId:'DEMO-SUB-02',issued:billingMonth+'-01',due:billingMonth+'-15',amount:149,currency:'AED',status:'Pending'},
+  ],
+  payments:[
+    {id:'DEMO-PAY-01',accountId:'DEMO-BA-01',subscriptionId:'DEMO-SUB-01',invoiceId:'DEMO-BI-01',paidAt:month(-1)+'-04',amount:3600,currency:'AED',method:'Bank transfer (demo)',transaction:'DEMO-TXN-01',receipt:'DEMO-RECEIPT-01',status:'Paid'},
+  ],
+  usage:[-2,-1,0].flatMap(offset=>[
+    {entityId:'sample-tenant-01',month:month(offset),ar:1200+offset*40,ap:525,api:6700,storage:26,users:14},
+    {entityId:'sample-tenant-02',month:month(offset),ar:250+offset*15,ap:120,api:1200,storage:6,users:5},
+    {entityId:'sample-tenant-04',month:month(offset),ar:520+offset*12,ap:130,api:2300,storage:8,users:5},
+  ]),
+  audit:[{id:'DEMO-AUDIT-01',accountId:'DEMO-BA-01',recordId:'DEMO-SUB-01',action:'Subscription recorded',actor:'Sample Finance',reason:'Demonstration entry',at:month(-2)+'-01T09:00:00+04:00',after:'Active'}],
+}

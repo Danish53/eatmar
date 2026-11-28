@@ -1,0 +1,25 @@
+@import './tenants.css';
+@import './tenantDirectory.css';
+
+.phase4-workspace { min-width: 0; }
+.phase4-workspace .table-scroll { max-width: 100%; scrollbar-width: thin; }
+.phase4-table td { white-space: nowrap; }
+.phase4-workspace .phase4-filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,135px),1fr)); align-items: end; gap: 9px; margin-bottom: 12px; }
+.phase4-filters label, .phase4-environment, .phase4-progress { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+.phase4-filters :is(input,select), .phase4-environment select { min-width: 0; width: 100%; min-height: 34px; padding: 6px 8px; color: var(--text); border: 1px solid var(--field-border); border-radius: 6px; background: white; }
+.phase4-environment { max-width: 200px; }
+.phase4-tabs { padding: 7px 9px; }
+.phase4-tabs button { padding: 6px 10px; border-radius: 6px; }
+.phase4-tabs button[aria-pressed=true] { background: var(--surface-accent); color: var(--primary); font-weight: 650; }
+.phase4-content { display: grid; gap: 12px; min-width: 0; }
+.phase4-content > button { justify-self: start; }
+.phase4-facts dd { overflow-wrap: anywhere; }
+.phase4-progress progress { width: min(100%,420px); accent-color: var(--primary); }
+.phase4-values { font-size: 12px; white-space: normal; width: min(40ch,70vw); }
+.phase4-values dd { margin: 3px 0 8px; overflow-wrap: anywhere; }
+.tenant-status-dialog.phase4-action-dialog { width: min(620px,calc(100% - 24px)); }
+.phase4-action-dialog .phase4-check { display: flex; align-items: center; gap: 8px; }
+.phase4-check input[type=checkbox] { width: auto; }
+.phase4-methods { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.phase4-related-records { display: grid; gap: 7px; min-width: 0; }
+.phase4-related-records h3 { font-size: .875rem; margin: 0; }

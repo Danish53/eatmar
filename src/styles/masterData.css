@@ -1,0 +1,48 @@
+.master-data-view { min-width: 0; }
+.master-data-note { margin: 0; color: var(--muted); font-size: .75rem; }
+.master-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.master-summary > div { padding: 8px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface, #fff); }
+.master-category-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; background: var(--surface-subtle); }
+.master-category-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.master-category-summary .master-summary-active dd { color: #176747; }
+.master-category-summary .master-summary-inactive dd { color: var(--muted); }
+.master-summary dt { color: var(--muted); font-size: .75rem; }
+.master-summary dd { margin: 3px 0 0; color: var(--primary); font-size: 1.15rem; font-weight: 650; }
+.master-data-panel, .master-data-body { min-width: 0; }
+.master-data-body { padding: 12px 14px; }
+.master-data-tabs button { padding: 8px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.master-data-tabs button[aria-current] { border-color: var(--accent); color: var(--primary); font-weight: 650; }
+.master-data-tabs button:hover { background: var(--surface-hover); }
+.master-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 9px; }
+.master-toolbar .tenant-search { flex: 1 1 200px; max-width: 330px; margin-inline-start: auto; }
+.master-status-filter { display: grid; gap: 3px; color: var(--muted); font-size: .75rem; }
+.master-status-filter select, .master-pagination select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, #fff); color: var(--text); }
+.master-retention-note { margin: 0 0 8px; color: var(--muted); font-size: .75rem; }
+.master-data-body .table-scroll, .master-record-dialog .table-scroll, .master-transfer-dialog .table-scroll { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; scrollbar-width: thin; }
+.master-table { min-width: 690px; }
+.master-table :is(th, td) { padding-inline: 9px; white-space: nowrap; }
+.master-table thead th { background: var(--surface-subtle); }
+.master-table tbody tr:hover { background: var(--surface-hover); }
+.master-sort-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.master-row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; }
+.master-row-actions .tenant-secondary { padding: 3px 6px; font-size: .75rem; white-space: nowrap; }
+.master-delete { color: #a92236; }
+.master-pagination { padding: 9px 0 0; border: 0; font-size: .8125rem; }
+.master-pagination button { padding: 4px 7px; }
+.master-record-dialog { width: min(640px, calc(100vw - 24px)); }
+.master-transfer-dialog { width: min(720px, calc(100vw - 24px)); }
+.master-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.master-field-wide { grid-column: 1 / -1; }
+.master-transfer-dialog .table-scroll { max-height: 220px; overflow: auto; }
+.master-transfer-dialog h3, .master-code-detail h3 { margin: 0; font-size: .875rem; }
+.master-transfer-dialog p, .master-code-detail p { margin: 0; }
+.master-transfer-dialog .tenant-link-button { justify-self: start; }
+.master-code-detail .role-detail-header { align-items: end; }
+@media (max-width: 480px) {
+  .master-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .master-add-category { display: none; }
+  .master-summary { gap: 4px; }
+  .master-summary > div { padding-inline: 6px; }
+  .master-category-summary > div { display: grid; gap: 2px; }
+  .master-toolbar .tenant-search { max-width: none; margin-inline-start: 0; }
+}

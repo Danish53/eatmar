@@ -1,0 +1,78 @@
+import { lazy } from 'react'
+import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { canOpen, currentNavigation, navigationItems, routePath } from './navigation.js'
+import UserManagementPage from '../pages/UserManagementPage.jsx'
+import { billingModules } from '../features/billing/commercialModel.js'
+import { peppolModules } from '../features/peppol/operationsModel.js'
+import FoundationPage from '../pages/FoundationPage.jsx'
+
+const OnboardingManagementPage = lazy(() => import('../pages/OnboardingManagementPage.jsx'))
+const PeppolOperationsPage = lazy(() => import('../pages/PeppolOperationsPage.jsx'))
+const TaxPeppolPage = lazy(() => import('../pages/TaxPeppolPage.jsx'))
+const BillingCommercialPage = lazy(() => import('../pages/BillingCommercialPage.jsx'))
+const DashboardPage = lazy(() => import('../pages/DashboardPage.jsx'))
+const TenantGroupsPage = lazy(() => import('../pages/TenantGroupsPage.jsx'))
+const TenantsPage = lazy(() => import('../pages/TenantsPage.jsx'))
+const TenantEditor = lazy(() => import('../features/tenants/TenantEditor.jsx'))
+const TenantDetailPage = lazy(() => import('../pages/TenantDetailPage.jsx'))
+const InvoiceManagementPage = lazy(() => import('../pages/InvoiceManagementPage.jsx'))
+const MasterDataPage = lazy(() => import('../pages/MasterDataPage.jsx'))
+const RolesPage = lazy(() => import('../pages/RolesPage.jsx'))
+const UserDetailPage = lazy(() => import('../pages/UserDetailPage.jsx'))
+const OperationsPage = lazy(() => import('../pages/OperationsPage.jsx'))
+
+function LegacyTenants({ detail = false, organization = false }) {
+  const { tenantId } = useParams()
+  const { search, state } = useLocation()
+  return <Navigate to={'/super-admin/tenants' + (detail ? '/' + encodeURIComponent(tenantId) : '') + (organization ? '?tab=organization' : search)} state={state} replace />
+}
+
+const phase4Routes = ['tax-profiles', 'tax-groups', 'participants', 'go-live'].flatMap((module) => [
+  ['/operations/' + module, <TaxPeppolPage key={module} module={module} />],
+  ['/operations/' + module + '/:entityId', <TaxPeppolPage key={module} module={module} />],
+])
+
+const peppolRoutes = peppolModules.flatMap(([module]) => {
+  const base = '/operations/' + module
+  const element = <PeppolOperationsPage key={module} module={module} />
+  return module==='peppol-operations' ? [[base,element]] : [[base,element],[base+'/:recordId',element]]
+})
+
+const billingRoutes = billingModules.flatMap(([module]) => {
+  const path = '/operations/' + module
+  const element = <BillingCommercialPage key={module} module={module} />
+  return module==='billing' ? [[path,element]] : [[path,element],[path+'/:recordId',element]]
+})
+export const workspaceRoutes = [
+  ...billingRoutes,
+  ...peppolRoutes,
+  ...phase4Routes,
+  ['/operations/peppol-smp', <Navigate to="/operations/participants" replace />],
+  ["/operations/onboarding", <OnboardingManagementPage />],
+  ["/operations/onboarding/:applicationId", <OnboardingManagementPage />],
+  ["/operations/invoices", <InvoiceManagementPage />],
+  ["/operations/invoices/:invoiceRecordId", <InvoiceManagementPage />],
+  ["/operations/master-data", <MasterDataPage />],
+  ["/operations/roles", <RolesPage />],
+  ["/operations/users", <UserManagementPage />],
+  ["/operations/users/:userId", <UserDetailPage />],
+  ["/dashboard", <DashboardPage />],
+  ["/super-admin/groups", <TenantGroupsPage />],
+  ["/super-admin/tenants", <TenantsPage />],
+  ["/super-admin/tenants/create", <TenantEditor />],
+  ["/super-admin/tenants/:tenantId/edit", <TenantEditor />],
+  ["/super-admin/tenants/:tenantId", <TenantDetailPage />],
+  ["/operations/tenants", <LegacyTenants />],
+  ["/operations/tenants/new", <LegacyTenants />],
+  ["/operations/tenants/:tenantId/onboarding", <LegacyTenants detail />],
+  ["/operations/tenants/:tenantId/group", <LegacyTenants detail organization />],
+  ["/operations/tenants/:tenantId", <LegacyTenants detail />],
+  ["/operations/:sectionId", <OperationsPage />],
+  ...navigationItems.filter((item) => item.planned).map((item) => [routePath(item), <FoundationPage item={item} />]),
+]
+
+export function WorkspaceAccess({ account }) {
+  const { pathname, search } = useLocation()
+  const item = currentNavigation(pathname, search)
+  return item && !canOpen(item, account) ? <FoundationPage denied account={account} /> : <Outlet />
+}

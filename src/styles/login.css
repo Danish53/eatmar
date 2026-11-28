@@ -1,0 +1,56 @@
+﻿.login-layout {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.login-card {
+  width: min(100%, 440px);
+  padding: clamp(22px, 6vw, 38px);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 40px #27074612, 0 2px 6px #27074608;
+}
+
+.login-header { margin-bottom: 26px; text-align: center; }
+.login-logo { display: block; width: 140px; height: auto; margin: 0 auto 18px; }
+.login-header h1 { color: var(--primary); font-size: clamp(1.375rem, 5vw, 1.75rem); letter-spacing: -.035em; line-height: 1.2; }
+.login-header p { margin-top: 7px; color: var(--muted); font-size: .875rem; line-height: 1.5; }
+
+.login-form { display: grid; gap: 16px; }
+.login-field label { display: block; margin-bottom: 7px; color: var(--text); font-size: .875rem; font-weight: 650; }
+.login-input { position: relative; display: flex; align-items: center; }
+.login-input > svg { position: absolute; left: 13px; color: #69798c; pointer-events: none; }
+.login-input input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 13px 10px 40px;
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 1rem;
+}
+.login-input input::placeholder { color: #68788c; }
+.login-input input:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--accent); background: #fff; }
+.login-input input[name="password"] { padding-right: 46px; }
+.login-input button { position: absolute; right: 5px; color: var(--muted); }
+
+.login-submit {
+  min-height: 46px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--primary);
+  color: #fff;
+  font-size: .9375rem;
+  font-weight: 650;
+}
+.login-submit:hover { background: var(--primary-hover); }
+
+
+
+.login-options { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.login-options label { display: flex; align-items: center; gap: 6px; }
+.login-options a { color: var(--primary, #270746); text-decoration: underline; }
+.login-header small { display: block; margin-top: 8px; color: #62576b; }

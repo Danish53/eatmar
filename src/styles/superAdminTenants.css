@@ -1,0 +1,48 @@
+
+.super-tenant-search { display: block; width: min(100%, 390px); margin-bottom: 8px; }
+.super-tenant-row-name { display: grid; gap: 3px; }
+.tenant-table .super-tenant-row-name .tenant-actions { gap: 4px 9px; flex-wrap: wrap; font-size: .75rem; }
+.super-tenant-row-name .tenant-link-button { font-size: inherit; }
+.tenant-skeleton { display: inline-block; width: clamp(45px, 8vw, 95px); height: 11px; border-radius: 4px; background: var(--surface-accent); vertical-align: middle; }
+.tenant-status[class*="tenant-pill-"] { background: #eef0f3; color: #424958; }
+.tenant-status.tenant-pill-in-onboarding { background: #e7f1ff; color: #204d87; }
+.tenant-status.tenant-pill-pending-approval, .tenant-status.tenant-pill-pending { background: #fff4de; color: #745216; }
+.tenant-status.tenant-pill-active, .tenant-status.tenant-pill-delivered, .tenant-status.tenant-pill-reported, .tenant-status.tenant-pill-published { background: #e4f5ed; color: #176747; }
+.tenant-status.tenant-pill-suspended, .tenant-status.tenant-pill-failed, .tenant-status.tenant-pill-rejected, .tenant-status.tenant-pill-revoked { background: #ffedf0; color: #a22038; }
+.tenant-status.tenant-pill-archived { background: #4b4f5b; color: white; }
+.super-tenant-detail-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.super-tenant-detail-content > .tenant-primary, .super-tenant-detail-content > .tenant-secondary { justify-self: start; }
+.super-tenant-detail-content .table-scroll { width: 100%; scrollbar-width: thin; }
+.super-tenant-detail-content table :is(th, td) { white-space: nowrap; }
+.super-tenant-detail-content h3 { margin: 5px 0 0; font-size: .875rem; }
+.super-tenant-detail-content .tenant-filters label, .super-tenant-progress { display: grid; gap: 5px; font-size: .8125rem; }
+.super-tenant-detail-content .tenant-filters input, .super-tenant-mobile-tabs select, .super-tenant-environment select { width: 100%; min-width: 0; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); }
+.super-tenant-progress progress { width: min(100%, 390px); accent-color: var(--primary); }
+.super-tenant-lock, .super-tenant-scopes, .super-tenant-units li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.super-tenant-units { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.super-tenant-invoice-status { display: grid; justify-items: start; gap: 3px; }
+.super-tenant-mobile-tabs { display: none; }
+.super-onboarding { width: min(100% - 24px, 850px); margin: 22px auto; }
+.super-onboarding .tenant-form { gap: 10px; }
+.business-onboarding-stepper ol { grid-template-columns: repeat(7, minmax(96px, 1fr)); }
+.tenant-record .tenant-audit { overflow-wrap: anywhere; }
+.super-tenant-environment { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 7px 9px; border: 1px solid #ead5ad; border-radius: 6px; background: #fff8e8; color: #694615; font-size: .8rem; }
+.super-tenant-environment label { display: flex; align-items: center; gap: 4px; }
+.super-tenant-environment select { width: auto; }
+@media (max-width: 600px) {
+  .tenant-detail-tabs.super-tenant-tabs { display: none; }
+  .super-tenant-mobile-tabs { display: grid; gap: 3px; margin: 8px 12px; font-size: .8125rem; }
+}
+
+.tenant-list-panel .tenant-filters.super-tenant-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); align-items: end; }
+.super-tenant-filters input[type="date"] { width: 100%; min-width: 0; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); font: inherit; }
+.super-status-filter { position: relative; }
+.super-status-filter summary { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: .8125rem; cursor: pointer; }
+.super-status-filter > div { position: absolute; z-index: 3; min-width: 175px; padding: 7px; border: 1px solid var(--border); border-radius: 6px; background: white; box-shadow: 0 5px 15px #27074619; }
+.tenant-list-panel .super-status-filter label { display: flex; align-items: center; gap: 5px; padding: 3px 0; white-space: nowrap; }
+.tenant-locked-field { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .8125rem; }
+.tenant-locked-field > span { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-subtle); }
+.tenant-locked-field > span svg { flex: none; }
+.tenant-locked-field > span input[readonly] { min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); }
+.tenant-status.tenant-pill-disconnected, .tenant-status.tenant-pill-expired { background: #4b4f5b; color: white; }
+.super-audit-timeline { padding-left: 12px; border-left: 1px solid var(--border); }

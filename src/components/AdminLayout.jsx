@@ -1,0 +1,97 @@
+﻿import { Suspense, useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
+import { canOpen, currentNavigation, navigation, navigationUrl } from '../app/navigation.js'
+import logo from '../assets/logo.png'
+import { PageErrorBoundary, PageState } from './FoundationUI.jsx'
+import ProfileDropdown from './ProfileDropdown.jsx'
+import { UserDialog } from '../features/users/UserAdminControls.jsx'
+import '../styles/foundation.css'
+
+export default function AdminLayout({ onSignOut, account }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const { pathname, search } = useLocation()
+  const menuButton = useRef(null)
+  const closeButton = useRef(null)
+  const sidebar = useRef(null)
+  const current = currentNavigation(pathname, search)
+  const visible = navigation.filter((group) => !group.hidden && group.label !== 'Tax & Peppol Management').map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && !['groups', 'onboarding'].includes(item.id) && canOpen(item, account)) })).filter(({ items }) => items.length)
+
+  useEffect(() => {
+    if (menuOpen) closeButton.current?.focus()
+  }, [menuOpen])
+
+  useEffect(() => {
+    const desktop = matchMedia('(min-width: 821px)')
+    function closeOnDesktop(event) {
+      if (event.matches) setMenuOpen(false)
+    }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  }, [])
+
+  function closeMenu() {
+    setMenuOpen(false)
+    requestAnimationFrame(() => menuButton.current?.focus())
+  }
+
+  function onSidebarKey(event) {
+    if (!menuOpen) return
+    if (event.key === 'Escape') closeMenu()
+    if (event.key !== 'Tab') return
+    const focusable = [...sidebar.current.querySelectorAll('a, button')].filter((element) => element.offsetWidth)
+    const first = focusable[0]
+    const last = focusable.at(-1)
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+    if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+  }
+
+  const searchResults = visible.flatMap(({ items }) => items).filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+  const maySupport = canOpen({ permission: 'support:view' }, account)
+
+  return <div className="admin-shell">
+    {menuOpen && <button className="scrim" tabIndex={-1} aria-label="Close navigation" onClick={closeMenu} />}
+    <aside ref={sidebar} id="sidebar" className={menuOpen ? 'sidebar is-open' : 'sidebar'} onKeyDown={onSidebarKey}>
+      <div className="sidebar-brand">
+        <img className="sidebar-logo" src={logo} alt="Atmar" width={680} height={228} />
+        <button ref={closeButton} className="icon-button mobile-close" type="button" aria-label="Close navigation" onClick={closeMenu}><X size={20} /></button>
+      </div>
+      <nav aria-label="Administration">
+        {visible.map(({ label, items }) => <div className="nav-group" key={label}><p>{label}</p>
+          {items.map((item) => <Link key={item.id} to={navigationUrl(item)} title={item.label} aria-label={item.label} aria-current={current?.id === item.id ? 'page' : undefined} className={current?.id === item.id ? 'active' : undefined} onClick={() => { if (menuOpen) closeMenu() }}>
+            <item.icon size={17} aria-hidden="true" /><span>{item.label}</span>
+          </Link>)}
+        </div>)}
+      </nav>
+    </aside>
+    <div className="workspace" inert={menuOpen || undefined}>
+      <header className="topbar">
+        <button ref={menuButton} type="button" className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <Link to="/dashboard"><Layers3 size={17} aria-hidden="true" /><span>Platform</span></Link>
+          <ChevronRight size={14} aria-hidden="true" /><span className="current-crumb" aria-current="page">{current?.label ?? 'Workspace'}</span>
+        </nav>
+        <div className="foundation-top-actions">
+          <button type="button" className="icon-button" aria-label="Search workspace" title="Search workspace" onClick={() => { setQuery(''); setSearchOpen(true) }}><Search size={18} /></button>
+          <button type="button" className="icon-button" aria-label="Notifications" title="Notifications" popoverTarget="foundation-notice"><Bell size={18} /></button>
+          <section id="foundation-notice" popover="auto" className="panel foundation-notifications"><h2>Notifications</h2><p>No notifications available. Live alerts appear once monitoring is connected.</p></section>
+          {maySupport && <Link to="/operations/support-tickets" className="icon-button" aria-label="Help and support" title="Help and support"><CircleHelp size={18} /></Link>}
+          <ProfileDropdown onSignOut={onSignOut} name={account?.name} role={account?.role} />
+        </div>
+      </header>
+      <main className="main-content">
+        <PageErrorBoundary key={pathname}>
+          <Suspense fallback={<PageState type="loading" message="Loading workspace..." />}>
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
+      </main>
+    </div>
+    {searchOpen && <UserDialog title="Search Workspace" close={() => setSearchOpen(false)} submit={(event) => { event.preventDefault(); setSearchOpen(false) }} label="Done" busy={false}>
+      <label>Find a page<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus /></label>
+      {searchResults.length ? <ul className="foundation-search-results">{searchResults.map((item) => <li key={item.id}><Link to={navigationUrl(item)} onClick={() => setSearchOpen(false)}>{item.label}</Link></li>)}</ul> : <p className="tenant-muted">No pages match your search.</p>}
+    </UserDialog>}
+  </div>
+}

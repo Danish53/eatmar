@@ -1,0 +1,106 @@
+﻿.tenant-directory.super-tenants { gap: 12px; }
+.phase-tenant-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.phase-tenant-kpis .panel { padding: 10px 12px; box-shadow: none; }
+.phase-tenant-kpis dt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.phase-tenant-kpis dt svg { flex: none; color: var(--primary); }
+.phase-tenant-kpis dd { color: var(--primary); font-size: 21px; font-weight: 650; margin: 5px 0 0; }
+.phase-tenant-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.phase-tenant-table { min-width: 860px; }
+.phase-tenant-table td { white-space: nowrap; }
+.phase-tenant-table td:first-child { max-width: 170px; overflow-wrap: anywhere; white-space: normal; }
+.phase-tenant-menu { min-width: 142px; }
+.phase-tenant-menu :is(a, button) { font-size: 13px; }
+.phase-tenant-tree > li { background: var(--surface-subtle); padding: 10px; border-radius: 8px; }
+.phase-tenant-tree li li { border-left: 2px solid var(--border); margin: 8px 0 0 8px; padding: 5px 8px; }
+.phase-tenant-timeline { list-style: none; padding: 0; margin: 0; }
+.phase-tenant-timeline li { padding: 10px 12px; border-left: 2px solid var(--accent); border-bottom: 1px solid var(--border); }
+.phase-tenant-timeline p { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 1100px) { .phase-tenant-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .phase-tenant-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.tenant-directory .tenant-list-panel .tenant-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  align-items: end;
+  gap: 10px 12px;
+}
+.tenant-directory .tenant-list-panel .phase-tenant-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  margin: 10px 0 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.tenant-directory .tenant-filters label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-weight: 550; }
+.tenant-directory .tenant-filters :is(select, input[type=date]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: white;
+  color: var(--text);
+  font-size: 13px;
+}
+.tenant-directory .phase-tenant-kpis + .tenant-list-panel { margin-top: 4px; }
+.tenant-detail-tabs.super-tenant-tabs { gap: 5px; padding: 8px 12px; }
+.super-tenant-tabs a { padding: 7px 10px; border: 1px solid transparent; border-radius: 6px; line-height: 1.35; }
+.super-tenant-tabs a[aria-current] { background: var(--surface-accent); border-color: var(--field-border); }
+.status-modal-header:has(button) { display: flex; justify-content: space-between; align-items: center; }
+
+.tenant-status-dialog.tenant-editor-dialog { width: 1180px; max-width: calc(100% - 28px); }
+.tenant-status-dialog.tenant-invite-dialog { width: 570px; max-width: calc(100% - 28px); }
+.tenant-status-dialog:is(.tenant-editor-dialog, .tenant-invite-dialog, .tenant-refined-status)::backdrop { background: #160d24a6; }
+.tenant-editor-section + .tenant-editor-section { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
+.tenant-editor-section h3 { font-size: 13px; color: var(--primary); margin: 0 0 8px; }
+.tenant-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+.tenant-editor-dialog .tenant-editor-grid label, .tenant-invite-dialog .tenant-editor-grid label { display: block; font-size: 12px; }
+.tenant-editor-grid label > :is(input, select, textarea) { width: 100%; min-width: 0; margin-top: 4px; }
+.tenant-editor-grid label > span { color: #9d2929; }
+.tenant-editor-full { grid-column: 1 / -1; }
+.tenant-status-summary { margin: 0; padding: 9px 10px; display: grid; gap: 7px; background: var(--surface-subtle); border-radius: 7px; }
+.tenant-status-summary div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px; font-size: 13px; }
+.tenant-status-summary dt { color: var(--muted); }
+.tenant-status-summary dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 680px) { .tenant-editor-dialog .tenant-editor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .tenant-editor-dialog .tenant-editor-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 400px) { .tenant-editor-grid { grid-template-columns: 1fr; } }
+
+.super-tenant-tabs[aria-label="Invoice direction"] {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
+.super-tenant-tabs[aria-label="Invoice direction"] > button {
+  min-width: 64px;
+  min-height: 36px;
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.super-tenant-tabs[aria-label="Invoice direction"] > button:hover {
+  background: var(--surface-accent);
+  color: var(--primary);
+}
+.super-tenant-tabs[aria-label="Invoice direction"] > button[aria-current] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 1px 3px #27074624;
+}
+.tenant-status-trigger { display: inline-flex; align-items: center; gap: 4px; padding: 2px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
+.tenant-status-trigger:hover { color: var(--primary); background: var(--surface-hover); }
+.tenant-status-options { max-height: calc(100dvh - 16px); overflow-y: auto; }
+.tenant-table .tenant-status-options button { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+.tenant-table .tenant-status-options button:disabled { color: var(--muted); background: transparent; cursor: default; }
+.tenant-table .tenant-status-options button[aria-current] { color: var(--primary); background: var(--surface-accent); opacity: 1; }
