@@ -1,4 +1,6 @@
-﻿export const onboardingDraftKey = 'asp-tenant-onboarding-draft:'
+import { staticPreview } from '../../app/previewMode.js'
+
+export const onboardingDraftKey = 'asp-tenant-onboarding-draft:'
 const tokenKey = 'asp-user-management-token'
 const accountKey = 'asp-managed-account'
 const previewInstanceKey = 'asp-preview-server-instance'
@@ -6,6 +8,7 @@ let bootstrap
 let stepUp
 
 async function request(path, data, token, signal) {
+  if (staticPreview) throw new Error('This action is unavailable in the static preview.')
   const endpoint = path.startsWith('/api/') ? path : '/api/user-management/' + path
   const response = await fetch(endpoint, {
     method: data ? 'POST' : 'GET',
@@ -20,6 +23,7 @@ async function request(path, data, token, signal) {
 }
 
 export function readManagedAccount() {
+  if (staticPreview) return null
   try { return JSON.parse(sessionStorage.getItem(accountKey)) } catch { return null }
 }
 
@@ -41,7 +45,7 @@ export function clearUserSession() {
   for (const key of Object.keys(sessionStorage)) {
     if (key.startsWith(onboardingDraftKey)) sessionStorage.removeItem(key)
   }
-  if (token) request('sign-out', {}, token).catch(() => {})
+  if (token && !staticPreview) request('sign-out', {}, token).catch(() => {})
 }
 
 async function getPreviewToken() {
@@ -81,6 +85,12 @@ function confirmIdentity(token) {
 }
 
 export async function userRequest(path, { data, signal, publicRequest = false } = {}) {
+  if (staticPreview) {
+    if (signal?.aborted) throw new DOMException('Request aborted.', 'AbortError')
+    if (data || publicRequest || sessionStorage.getItem('asp-demo-session') !== 'active') throw new Error('This action is unavailable in the static preview.')
+    const { staticUserRequest } = await import('./staticUserPreview.js')
+    return staticUserRequest(path)
+  }
   if (publicRequest) return request(path, data, null, signal)
 
   const preview = sessionStorage.getItem('asp-demo-session') === 'active' && !readManagedAccount()
@@ -107,6 +117,3 @@ export async function userRequest(path, { data, signal, publicRequest = false } 
     return request(path, data, renewed, signal)
   }
 }
-
-
-

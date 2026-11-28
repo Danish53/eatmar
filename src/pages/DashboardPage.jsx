@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { Activity, Building2, Cable, CircleAlert, ClipboardList, FileDown, FileUp, Landmark, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
@@ -33,7 +34,7 @@ function DashboardPanel({ title, aside, children }) {
 }
 
 export default function DashboardPage() {
-  const preview = import.meta.env.DEV
+  const preview = previewFixtures
   const rows = preview ? previewInvoices : []
   const tenants = preview ? previewTenantCounts : {}
   const ar = rows.filter(({ direction }) => direction === 'AR').length

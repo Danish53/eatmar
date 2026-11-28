@@ -12,6 +12,12 @@ npm run build
 
 Open the URL printed by Vite and enter any valid-format email and a non-empty password to open the demo workspace.
 
+## Static Vercel demo
+
+Vercel uses `npm run build:static` and serves `dist`. The Vercel configuration forwards client routes to `index.html`. The branded sign-in screen opens a browser-local demo session through **Open demo dashboard**.
+
+Run `npm run build:static` followed by `npm run preview:static` to test the same build locally. The static demo uses local fixtures and browser state. Account authentication, user invitations by email and live data require services. The regular Vite development command still uses the local demo middleware.
+
 ## Project structure
 
 - `src/app/` contains React Router setup and navigation.

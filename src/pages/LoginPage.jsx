@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react'
 import { PasswordInput } from '../components/FoundationUI.jsx'
 import { Link } from 'react-router-dom'
 import logo from '../assets/logo.png'
+import { staticPreview } from '../app/previewMode.js'
 import '../styles/login.css'
 
 export default function LoginPage({ onSignIn }) {
@@ -19,8 +20,10 @@ export default function LoginPage({ onSignIn }) {
     try {
       const form = new FormData(event.currentTarget)
       await onSignIn()
-      if (form.has('remember')) localStorage.setItem('asp-remembered-email', form.get('email'))
-      else localStorage.removeItem('asp-remembered-email')
+      if (!staticPreview) {
+        if (form.has('remember')) localStorage.setItem('asp-remembered-email', form.get('email'))
+        else localStorage.removeItem('asp-remembered-email')
+      }
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -35,10 +38,10 @@ export default function LoginPage({ onSignIn }) {
           <img className="login-logo" src={logo} alt="Atmar" width={680} height={228} />
           <h1 id="sign-in">Super Admin sign in</h1>
           <p>UAE e-invoicing platform</p>
-          <small>Development preview</small>
+          <small>{staticPreview ? 'Static demo preview' : 'Development preview'}</small>
         </header>
         <form className="login-form" onSubmit={handleSubmit}>
-          <div className="login-field">
+          {!staticPreview && <><div className="login-field">
             <label htmlFor="email">Work email</label>
             <div className="login-input">
               <Mail size={17} aria-hidden="true" />
@@ -49,11 +52,11 @@ export default function LoginPage({ onSignIn }) {
           <div className="login-options">
             <label><input name="remember" type="checkbox" defaultChecked={Boolean(remembered)} /> Remember email</label>
             <Link to="/forgot-password">Forgot password?</Link>
-          </div>
+          </div></>}
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <button className="login-submit" type="submit" disabled={busy}>{staticPreview ? 'Open demo dashboard' : busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
-        <Link className="managed-link" to="/account/sign-in">Sign in with your invited account</Link>
+        {!staticPreview && <Link className="managed-link" to="/account/sign-in">Sign in with your invited account</Link>}
       </section>
     </main>
   )

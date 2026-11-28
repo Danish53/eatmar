@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
@@ -34,7 +35,7 @@ export default function TaxPeppolPage({ module }) {
   const [params,setParams] = useSearchParams()
   const [dialog,setDialog] = useState(null)
   const [notice,setNotice] = useState('')
-  if (!isTenantPreview() || !import.meta.env.DEV) return <PageState type="error" message="Tax and Peppol management requires the Super Admin development preview." />
+  if (!isTenantPreview() || !previewFixtures) return <PageState type="error" message="Tax and Peppol management requires the Super Admin development preview." />
   const [id,title,kind] = modules.find(([key])=>key===module)
   const base = modulePath(id)
   const entities = rows.filter(row=>row.legalEntityId && row.status!=='Invited')

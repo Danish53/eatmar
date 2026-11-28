@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { ArrowLeft, Eye, Plus } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -74,7 +75,7 @@ export default function BillingCommercialPage({ module }) {
   const preview=isTenantPreview()
   const account=readManagedAccount()
   const can=(permission)=>allowedBilling(account,preview,permission)
-  const demo=preview&&import.meta.env.DEV
+  const demo=preview&&previewFixtures
   const kind=kindByRoute[module]
   const title=billingModules.find(([key])=>key===module)?.[1]
   const entities=local.filter(row=>row.legalEntityId&&row.status!=='Archived')

@@ -13,6 +13,7 @@ import { workspaceRoutes, WorkspaceAccess } from './workspaceRoutes.jsx'
 import { navigationItems } from './navigation.js'
 import FoundationPage from '../pages/FoundationPage.jsx'
 import PasswordRecoveryPage from '../pages/PasswordRecoveryPage.jsx'
+import { staticPreview } from './previewMode.js'
 
 const settings = navigationItems.find(({ id }) => id === 'settings')
 const sessionKey = 'asp-demo-session'
@@ -61,11 +62,11 @@ export default function App() {
   }
 
   async function signIn() {
-    const session = await userRequest('preview-session', { data: {}, publicRequest: true })
+    const session = staticPreview ? null : await userRequest('preview-session', { data: {}, publicRequest: true })
     clearUserSession()
     setAccount(null)
     sessionStorage.setItem(sessionKey, 'active')
-    storePreviewSession(session)
+    if (session) storePreviewSession(session)
     setSignedIn(true)
   }
 
@@ -80,8 +81,8 @@ export default function App() {
     <BrowserRouter>
       <ConfirmIdentityDialog />
       <Routes>
-        <Route path="/account/sign-in" element={signedIn ? <Navigate to="/dashboard" replace /> : account ? <Navigate to={accountHome} replace /> : <ManagedAccountPage onSignIn={signInManaged} />} />
-        <Route path="/accept-invitation/:token" element={account ? <Navigate to={signedIn ? '/dashboard' : accountHome} replace /> : <ManagedAccountPage invitation onSignIn={signInManaged} />} />
+        <Route path="/account/sign-in" element={staticPreview ? <Navigate to="/login" replace /> : signedIn ? <Navigate to="/dashboard" replace /> : account ? <Navigate to={accountHome} replace /> : <ManagedAccountPage onSignIn={signInManaged} />} />
+        <Route path="/accept-invitation/:token" element={staticPreview ? <FoundationPage missing /> : account ? <Navigate to={signedIn ? '/dashboard' : accountHome} replace /> : <ManagedAccountPage invitation onSignIn={signInManaged} />} />
         <Route path="/workspace/:tenantId/roles" element={<AccountWorkspace account={account} onSignOut={signOut} showRoles />} />
         <Route path="/workspace/:tenantId" element={<AccountWorkspace account={account} onSignOut={signOut} />} />
         <Route path="/staff-account" element={<AccountWorkspace account={account} onSignOut={signOut} />} />

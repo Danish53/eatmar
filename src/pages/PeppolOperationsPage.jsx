@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Eye } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -57,10 +58,10 @@ export default function PeppolOperationsPage({ module }) {
   const tenants = useLocalTenants()
   const account = readManagedAccount()
   const preview = isTenantPreview()
-  const demo = preview && import.meta.env.DEV
+  const demo = preview && previewFixtures
   const can = permission => permissions(account,preview,permission)
   const authorized = demo && can('peppol:retry')
-  const canEvidence = Boolean(preview && import.meta.env.DEV)
+  const canEvidence = Boolean(preview && previewFixtures)
   const dataset = useMemo(()=>getOperationsData(canEvidence?tenants:[],environment,demo),[tenants,environment,canEvidence,demo])
   const [,title,requiredPermission] = peppolModules.find(([id])=>id===module)
   const definition = recordFields[module]

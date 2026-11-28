@@ -1,3 +1,4 @@
+import { previewFixtures } from '../../app/previewMode.js'
 import { approved, currentMembership, environments, gateBlocker, gates, gateStatuses, integrationMethods, groupRecords, production, readiness, taxProfile, verificationStatuses } from './readinessModel.js'
 import { useSyncExternalStore } from 'react'
 import { appointmentBlocker, emaraTaxSource, setupPending, invitationStatus, requiredDocuments, reviewable, submissionProblem } from './onboardingApplicationModel.js'
@@ -19,7 +20,7 @@ export function readLocalTenantState() {
   try {
     const data = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]')
     if (!Array.isArray(data)) throw new Error('Invalid tenant state')
-    return import.meta.env.DEV ? [...data, ...sampleTenants.filter((sample) => !data.some(({ id }) => id === sample.id))] : data.filter(({ sample }) => !sample)
+    return previewFixtures ? [...data, ...sampleTenants.filter((sample) => !data.some(({ id }) => id === sample.id))] : data.filter(({ sample }) => !sample)
   } catch {
     throw new Error('Could not load onboarding activity from this browser.')
   }
@@ -334,7 +335,7 @@ export function manageOnboardingInvitation(id, action, reason = '') {
 }
 
 export function updatePhase4(id, action, input) {
-  if (!import.meta.env.DEV || sessionStorage.getItem('asp-demo-session') !== 'active') throw new Error('This action requires the Super Admin preview.')
+  if (!previewFixtures || sessionStorage.getItem('asp-demo-session') !== 'active') throw new Error('This action requires the Super Admin preview.')
   const tenant = tenants.find((row) => row.id === id)
   if (!tenant?.legalEntityId || ['Archived','Invited'].includes(tenant.status) || tenant.grant?.status === 'Revoked') throw new Error('Select an eligible legal entity.')
   const { reason, evidence } = input

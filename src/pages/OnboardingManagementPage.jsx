@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
@@ -20,7 +21,7 @@ const dash = '—'
 export default function OnboardingManagementPage() {
   const { applicationId } = useParams()
   const tenants = useLocalTenants()
-  if (!isTenantPreview() || !import.meta.env.DEV) return <section className="tenants-view"><PageHeader title="Onboarding" /><PageState message="Onboarding review is available in the development preview." /></section>
+  if (!isTenantPreview() || !previewFixtures) return <section className="tenants-view"><PageHeader title="Onboarding" /><PageState message="Onboarding review is available in the development preview." /></section>
   if (applicationId) {
     const tenant = tenants.find(({onboarding}) => onboarding?.id === applicationId)
     return tenant ? <Review key={applicationId} tenant={tenant} tenants={tenants} /> : <PageState type="error" message="Application not found." />

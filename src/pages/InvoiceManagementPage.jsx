@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { ArrowLeft, CircleAlert, CircleCheck, Clock, Eye, Files, Landmark, Search, Send } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
@@ -53,7 +54,7 @@ function InvoiceDirectory({ direction,params,setParams }) {
     (tenant.invoiceRecords ?? []).filter(row=>row.direction===direction && (!row.tenantId || row.tenantId===tenantIdOf(tenant))).map(row=>normalizeInvoice(row,direction,tenant)))
     : resourceRows(history.data).filter(row=>(!row.direction || row.direction===direction) && (!row.tenantId || row.tenantId===tenantId))
       .map(row=>normalizeInvoice(row,direction,owner ?? {id:tenantId}))
-  const useDemo = preview && import.meta.env.DEV
+  const useDemo = preview && previewFixtures
   if (useDemo) for (const fixture of monitoringFixtures) {
     if (fixture.direction!==direction || (tenantId && fixture.tenantId!==tenantId)) continue
     const event = retries[fixture.id]

@@ -1,3 +1,4 @@
+import { previewFixtures } from '../../app/previewMode.js'
 import { useState } from 'react'
 import { AlertTriangle, ArrowLeft } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
@@ -139,7 +140,7 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
       case 'transport': return <>
         <Facts items={[[ 'Exchange status',<StatusBadge value={text(row.exchange)} />],...(!sent ? [['Receipt status',<StatusBadge value={text(row.receipt)} />],['ERP delivery',<StatusBadge value={text(row.erp)} />]] : []),...field(row.transport,[['sender','Sender participant ID'],['receiver','Receiver participant ID'],['documentTypeId','Document type ID'],['processId','Process ID'],['id','Transport ID'],['accessPoint','Access Point reference'],['submittedAt','Submission timestamp'],['requestReference','Request reference'],['responseStatus','Transport response status'],['as4Status','AS4 status'],['receiptStatus','MDN / receipt status'],['receiptAt','MDN timestamp'],['evidence','Delivery evidence']]),
           ['Peppol message ID',row.peppolMessageId ?? row.messageId],['ERP delivery reference',row.erpDeliveryReference]]} />
-        {preview && import.meta.env.DEV && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to={peppolPath('as4-messages',row.transport.environment,messageKey(row.tenantId,row.id,row.transport.id))}>View AS4 / MDN monitor</Link>}
+        {preview && previewFixtures && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to={peppolPath('as4-messages',row.transport.environment,messageKey(row.tenantId,row.id,row.transport.id))}>View AS4 / MDN monitor</Link>}
         {!sent && <EvidenceTable label="ERP delivery events" records={row.erpDeliveryHistory} columns={eventColumns} empty="No ERP delivery evidence is available." />}
       </>
       case 'fta': return <>

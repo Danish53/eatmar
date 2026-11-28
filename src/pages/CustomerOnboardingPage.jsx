@@ -1,3 +1,4 @@
+import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState, PasswordInput } from '../components/FoundationUI.jsx'
@@ -16,7 +17,7 @@ function Portal({ children }) {
 export default function CustomerOnboardingPage({ registration, help }) {
   const { applicationId, inviteId } = useParams()
   const tenants = useLocalTenants()
-  if (!import.meta.env.DEV) return <Portal><PageState message="Customer onboarding preview is unavailable." /></Portal>
+  if (!previewFixtures) return <Portal><PageState message="Customer onboarding preview is unavailable." /></Portal>
   if (help) return <Portal><PageHeader title="Onboarding help" description="Contact your ASP representative for assistance with your application or invitation." /><Link to="/onboarding/register">Registration</Link></Portal>
   if (registration) return <Portal><Registration key={inviteId ?? 'public'} inviteId={inviteId} tenant={tenants.find(({ invitation }) => invitation?.id === inviteId && inviteId)} /></Portal>
   const tenant = tenants.find(({ onboarding }) => onboarding?.id === applicationId)
