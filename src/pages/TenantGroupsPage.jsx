@@ -1,11 +1,10 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
 import { readManagedAccount, userRequest } from '../features/users/api.js'
 import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
-import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
 import { formatTenantDate } from '../features/tenants/model.js'
 import { tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
 import { groupsApi, isTenantPreview, resourceRows, tenantDisplayStatus, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
@@ -100,11 +99,11 @@ export default function TenantGroupsPage() {
   const listColumns = [
     { id: 'name', label: 'Group Name', render: (row) => <div className="super-tenant-row-name"><strong>{row.name}</strong><Link to={groupRoute + '?group=' + encodeURIComponent(row.id)} aria-label={'View ' + row.name}>View</Link></div> }, { id: 'parent', label: 'Parent Tenant', render: (row) => (row.parent ?? row.parentTenant)?.name ?? row.parentName },
     { id: 'members', label: 'Members', render: (row) => row.memberCount ?? row.members?.length ?? 0 },
-    { id: 'invoices', label: 'Invoices This Month', render: (row) => row.invoicesThisMonth ?? '—' },
+    { id: 'invoices', label: 'Total Invoices This Month', render: (row) => row.invoicesThisMonth ?? '—' },
     { id: 'createdAt', label: 'Created Date', render: (row) => formatTenantDate(row.createdAt) },
   ]
   const memberColumns = [
-    { id: 'name', label: 'Name' }, { id: 'tin', label: 'TIN' },
+    { id: 'name', label: 'Member Name' }, { id: 'tin', label: 'TIN' },
     { id: 'participant', label: 'Participant ID', render: (row) => row.participantId ?? row.participant },
     { id: 'grant', label: 'Grant Status', render: (row) => <TenantPill value={row.grant?.status ?? row.grantStatus} /> },
     { id: 'invoices', label: 'Invoices This Month', render: (row) => row.invoicesThisMonth ?? row.invoices ?? '—' },
@@ -114,7 +113,6 @@ export default function TenantGroupsPage() {
   const loading = !preview && !remote.data && !remote.error
 
   return <div className="tenants-view super-tenants">
-    <TenantEnvironmentBanner environment={remote.data?.environment ?? account?.environment} />
     {id && <Link className="tenant-back" to={groupRoute}><ArrowLeft size={15} aria-hidden="true" /> Back to groups</Link>}
     <header className="page-heading"><div><h1>{detail?.name ?? 'Groups'}</h1>{parent && <p>Parent tenant <Link to={tenantLink(parent)}>{parent.name}</Link> · {detail.memberCount ?? members.length} members</p>}</div>
       {!id && mayManage && <button type="button" className="tenant-primary" onClick={() => open('create')}><Plus size={15} aria-hidden="true" /> Create Group</button>}
@@ -139,13 +137,13 @@ export default function TenantGroupsPage() {
         {tab === 'invoices' && <>
           <div className="tenant-filters"><label>Member<select value={memberFilter} onChange={(event) => setParams({ group: id, tab: 'invoices', ...(event.target.value ? { member: event.target.value } : {}) })}><option value="">All members</option>{members.map((row) => <option key={tenantIdOf(row)} value={tenantIdOf(row)}>{row.name}</option>)}</select></label></div>
           <DataTable className="tenant-table" label="Group invoices" rows={invoiceRows.filter((row) => !memberFilter || row.tenantId === memberFilter).map((row, index) => ({ ...row, id: (row.tenantId ?? '') + ':' + (row.uuid ?? row.id ?? index) }))} columns={[
-            { id: 'number', label: 'Invoice Number', render: (row) => row.number ?? row.uuid }, { id: 'memberName', label: 'Member' }, { id: 'direction', label: 'Direction' }, { id: 'amount', label: 'Amount' }, { id: 'issuedAt', label: 'Date', render: (row) => formatTenantDate(row.issuedAt ?? row.issued) },
+            { id: 'number', label: 'Invoice Number', render: (row) => row.number ?? row.invoiceNumber ?? '—' }, { id: 'memberName', label: 'Member' }, { id: 'direction', label: 'Direction' }, { id: 'amount', label: 'Amount' }, { id: 'issuedAt', label: 'Date', render: (row) => formatTenantDate(row.issuedAt ?? row.issued) },
           ]} emptyMessage="No invoices match this member filter." />
         </>}
         {tab === 'audit' && <DataTable className="tenant-table" label="Group audit log" rows={keyRows(detail.audit ?? [])} columns={[{ id: 'at', label: 'Date/Time' }, { id: 'actor', label: 'Actor' }, { id: 'action', label: 'Action' }, { id: 'reason', label: 'Reason' }]} emptyMessage="No group audit events yet." />}
       </div>
     </section>}
-    {dialog?.type === 'invite' && <TenantInviteDialog close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message) }} />}
+    {dialog?.type === 'invite' && <TenantInviteDialog initialType="Subsidiary" close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message) }} />}
     {dialog && dialog.type !== 'invite' && <UserDialog title={{ create: 'Create Group', link: 'Link Member', unlink: 'Unlink Member', billing: 'Change Billing Preference' }[dialog.type]} label={dialog.type === 'create' ? 'Create Group' : dialog.type === 'link' ? 'Link Member' : 'Confirm'} busy={busy} error={error || candidatesResponse.error?.message} close={() => setDialog(null)} submit={submit} submitDisabled={dialog.type === 'link' && separate === 'no'}>
       {dialog.type === 'create' && <label>Group name<input name="name" required maxLength={120} /></label>}
       {['create', 'link'].includes(dialog.type) && <>
@@ -154,6 +152,7 @@ export default function TenantGroupsPage() {
       </>}
       {dialog.type === 'create' && <p className="tenant-muted">The parent tenant pays the bill. The group does not have its own TIN or Participant ID.</p>}
       {dialog.type === 'link' && <fieldset className="user-admin-dialog-fields"><legend>Is this member a separate legal entity?</legend>
+        <p>Yes — link allowed. Same legal entity? Then it is a Branch, not a group member — add it as a Branch in the tenant instead.</p>
         <label className="tenant-check"><input type="radio" name="entity" checked={separate === 'yes'} required onChange={() => { setSeparate('yes'); setError('') }} /> Yes, separate legal entity</label>
         <label className="tenant-check"><input type="radio" name="entity" checked={separate === 'no'} onChange={() => setSeparate('no')} /> Same legal entity</label>
         {separate === 'no' && <p className="form-error">This is a Branch, not a group member — add it as a Branch in the tenant.</p>}

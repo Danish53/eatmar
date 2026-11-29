@@ -1,13 +1,13 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
 import { readManagedAccount } from '../features/users/api.js'
-import { formatTenantDate } from '../features/tenants/model.js'
+import { emirates, formatTenantDate } from '../features/tenants/model.js'
 import { tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
 import { isTenantPreview, resourceRows, tenantAction, tenantApi, tenantDisplayStatus, useTenantResource } from '../features/tenants/tenantFlowData.js'
-import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
+import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import { TenantEditorDialog } from '../features/tenants/TenantEditor.jsx'
 import PreviewTenantPanels from '../features/tenants/PreviewTenantPanels.jsx'
@@ -20,12 +20,7 @@ import '../styles/superAdminTenants.css'
 import '../styles/tenantDirectory.css'
 
 const tabs = [['overview', 'Overview'], ['organization', 'Organization Profile'], ['tax', 'Tax & Peppol'], ['users', 'Users'], ['invoices', 'Invoices'], ['billing', 'Quota & Billing'], ['certificates', 'Certificates'], ['audit', 'Audit Log']]
-const aliases = { structure: 'organization', locations: 'organization', grant: 'tax', peppol: 'tax', activity: 'audit' }
-const previewTabs = [
-  ['overview', 'Overview'], ['company', 'Company Information'], ['legal-tax', 'Legal & Tax'], ['structure', 'Company Structure'],
-  ['branches', 'Branches'], ['peppol', 'Peppol & E-Invoicing'], ['documents', 'Documents'],
-]
-const previewRoutes = [...previewTabs, ...tabs.filter(([id]) => id !== 'overview')]
+const aliases = { company: 'organization', structure: 'organization', locations: 'organization', branches: 'organization', documents: 'organization', 'legal-tax': 'tax', grant: 'tax', peppol: 'tax', activity: 'audit' }
 const day = 86400000
 const withKey = (row, index) => ({ ...row, id: row.id ?? row.uuid ?? index })
 const reasons = new Set(['status', 'grant', 'retry'])
@@ -62,10 +57,9 @@ function TenantDetail({ tenantId }) {
   const [failure, setFailure] = useState('')
   const [auditFilter, setAuditFilter] = useState({ action: '', actor: '' })
   const requested = params.get('tab')
-  const choices = preview ? previewRoutes : tabs
-  const visibleTabs = preview ? previewTabs : tabs.filter(([id]) => id !== 'audit')
-  const selected = requested === 'activity' ? 'overview' : choices.some(([id]) => id === requested) ? requested : aliases[requested]
-  const tab = choices.find(([id]) => id === selected) ?? choices[0]
+  const visibleTabs = tabs
+  const selected = aliases[requested] ?? requested
+  const tab = tabs.find(([id]) => id === selected) ?? tabs[0]
   const back = state?.listUrl ?? tenantBase
 
   const direction = params.get('direction') === 'AP' ? 'AP' : 'AR'
@@ -107,14 +101,11 @@ function TenantDetail({ tenantId }) {
     finally { setBusy(false) }
   }
 
-  const branchesList = <><p className="tenant-muted">Branch — uses parent Participant ID.</p><ul className="super-tenant-units">{branches.map((branch, index) => <li key={branch.id ?? index}>{branch.name}{branch.location && <small>{branch.location}</small>}</li>)}</ul>{branches.length === 0 && <p className="tenant-muted">No branches recorded.</p>}</>
+  const branchesList = <><p className="tenant-muted">Branch — uses parent Participant ID.</p><ul className="super-tenant-units">{branches.map((branch, index) => <li key={branch.id ?? index}>{branch.name}{branch.location && <small>{branch.location}</small>}</li>)}</ul>{branches.length === 0 && <p className="tenant-muted">No branches are recorded for this legal entity.</p>}</>
   const canResend = preview && tenant.status === 'Invited' && !disconnected
   const actions = targets.length > 0 && <button type="button" className="tenant-primary" onClick={() => open('status')}>Change Status</button>
 
   function content() {
-    if (preview && previewTabs.some(([id]) => id === tab[0])) {
-      return <PreviewTenantPanels tab={tab[0]} tenant={tenant} records={local} editable={editable} listUrl={back} addSubsidiary={() => open('subsidiary')} />
-    }
     switch (tab[0]) {
       case 'overview': return <>
         <dl className="tenant-record-metrics">{[['Account status', <TenantPill value={status} />], ['Invoices this month', tenant.invoicesThisMonth ?? tenant.invoices], ['Users', tenant.userCount ?? tenant.users?.length], ['Onboarding status', tenant.stage]].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -127,20 +118,27 @@ function TenantDetail({ tenantId }) {
         </div>
         {active && <p className="tenant-muted super-tenant-lock"><Lock size={14} aria-hidden="true" /> Change needs platform approval</p>}
         <Facts values={[[ 'Trade name', profile.tradeName], ['Trade licence', profile.licence ?? tenant.licence], ['Trade licence expiry', formatTenantDate(profile.licenceExpiry)],
-          ['Legal registration type', profile.legalType ?? tenant.legalType], ['Registration ID', profile.legalId ?? tenant.legalId], ['Issuing authority', profile.authority ?? tenant.authority],
-          ['Emirate', tenant.emirate], ['Full address', profile.address], ['Phone', profile.phone], ['Email', profile.email ?? profile.contactEmail ?? tenant.contactEmail], ['Website', profile.website],
+          ['Legal registration type', profile.legalType ?? tenant.legalType], ['Registration date', formatTenantDate(profile.registeredAt)], ['Registration ID', profile.legalId ?? tenant.legalId], ['Issuing authority', profile.authority ?? tenant.authority],
+          ['Emirate', tenant.emirate], ['Full address', profile.address], ['City', profile.city], ['Postal code', profile.postalCode], ['Primary contact', profile.contactName], ['Phone', profile.phone], ['Email', profile.email ?? profile.contactEmail ?? tenant.contactEmail], ['Website', profile.website],
           ['Default currency', profile.currency ?? 'AED'], ['PDF logo', profile.logo && /^data:image\/(png|jpeg);base64,/.test(profile.logo) ? <img className="tenant-profile-logo" src={profile.logo} alt="Invoice PDF logo" /> : undefined],
           ...contacts.map((name) => { const contact = profile.contacts?.[name.toLowerCase()]; return [name + ' contact', contact && [contact.name, contact.email, contact.phone].filter(Boolean).join(' · ')] }),
         ]} />
-        <h3>Branches</h3>{branchesList}
-        {can('organization:manage') && status !== 'Disconnected' && <button type="button" className="tenant-secondary" onClick={() => open('branch')}>Add Branch</button>}
+        <h3>Branches</h3>
+        {preview ? <PreviewTenantPanels tab="branches" tenant={tenant} editable={editable} /> : <>{branchesList}
+          {can('organization:manage') && !disconnected && <button type="button" className="tenant-secondary" onClick={() => open('branch')}>Add Branch</button>}</>}
+        {companyType(tenant) === 'Parent Company' && can('tenants:onboard') && !disconnected && <>
+          <button type="button" className="tenant-secondary" onClick={() => open('subsidiary')}>Invite Subsidiary</button>
+          <p className="tenant-muted">A subsidiary is a separate tenant with its own onboarding — it is invited here, completes EmaraTax appointment itself, and is linked to a group only after it becomes a tenant.</p>
+        </>}
+        <h3>Documents</h3><PreviewTenantPanels tab="documents" tenant={tenant} editable={preview && editable} />
         <h3>Locations</h3>
         <ul className="super-tenant-units">{locations.map((location) => <li key={location.id ?? location.name}>{location.name}{(location.default || profile.defaultLocation === location.id) && <TenantPill value="Default" />}{profile.numbering?.[location.id] && <small>Numbering series: {profile.numbering[location.id]}</small>}</li>)}</ul>
         {!locations.length && <p className="tenant-muted">No locations recorded.</p>}
       </>
       case 'tax': return <>
-        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : undefined], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Group name', tenant.vatGroup?.name], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', tenant.mandates?.fta === 'Active' ? tenant.mandates?.peppol : 'Disabled until AE:FTA is active'], ['SMP record status', tenant.smp?.status]]} />
+        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : undefined], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant || 'Not Configured'], ['VAT effective date', formatTenantDate(tenant.vatEffective)], ['Verification', tenant.taxVerification], ['FTA Tax Group reference', tenant.vatGroup?.name], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', tenant.mandates?.fta === 'Active' ? tenant.mandates?.peppol : 'Disabled until AE:FTA is active'], ['SMP record status', tenant.smp?.status]]} />
         {tenant.vatGroup?.member && <p className="tenant-muted">Each member keeps its own TIN and Participant ID.</p>}
+        {!participant && !tenant.smp?.status && <p className="tenant-muted">No Peppol or e-invoicing information is available for this tenant.</p>}
         <h3>Grant</h3>{grant ? <>
         <Facts values={[[ 'Grant ID', grant.grant_id ?? grant.id], ['Label', grant.label], ['Created date', formatTenantDate(grant.createdAt ?? grant.created_at)], ['External ID', grant.external_id ?? grant.externalId], ['Status', <TenantPill value={grant.status} />]]} />
         <h3>Scopes</h3>
@@ -161,10 +159,10 @@ function TenantDetail({ tenantId }) {
         <div className="company-view-switch" aria-label="Invoice direction" role="group">{[['AR', 'AR (Sent)'], ['AP', 'AP (Received)']].map(([value, label]) => <button key={value} type="button" aria-pressed={direction === value} onClick={() => setParams({ tab: 'invoices', direction: value }, { state })}>{label}</button>)}</div>
         <DataTable className="tenant-table" rows={sectionRows('invoices').filter((row) => (!row.direction || row.direction === direction) && (!row.tenantId || row.tenantId === tenantId)).map(withKey)} label="Tenant invoices" emptyMessage="No invoices are available in this direction." columns={[
           { id: 'number', label: 'Invoice Number', render: (row) => {
-            const reference = row.number ?? row.invoiceNumber ?? row.uuid
+            const reference = row.number ?? row.invoiceNumber
             const id = invoiceId(row)
             return id && (!row.tenantId || row.tenantId === tenantId) && can(direction === 'AR' ? 'invoices:view-sent' : 'invoices:view-received') ?
-              <Link to={invoiceDetailsPath({ id, direction, tenantId })} state={{ listUrl: tenantBase + '/' + encodeURIComponent(tenantId) + '?tab=invoices&direction=' + direction }}>{reference}</Link> : reference
+              <Link to={invoiceDetailsPath({ id, direction, tenantId })} state={{ listUrl: tenantBase + '/' + encodeURIComponent(tenantId) + '?tab=invoices&direction=' + direction }}>{reference || 'View invoice'}</Link> : reference || '—'
           } },
           { id: 'partner', label: 'Buyer / Seller', render: (row) => row.partner ?? (direction === 'AR' ? row.buyerName : row.sellerName) },
           { id: 'issued', label: 'Date', render: (row) => formatTenantDate(row.issuedAt ?? row.issued) },
@@ -216,12 +214,11 @@ function TenantDetail({ tenantId }) {
   const field = (name, label, value, type = 'text', required = false) => <label>{label}<input name={name} defaultValue={value ?? ''} type={type} required={required} maxLength={254} /></label>
 
   return <div className="tenants-view tenant-record super-tenants">
-    {!preview && <TenantEnvironmentBanner environment={response.data?.environment ?? account?.environment} />}
     <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to tenants</Link>
     {(notice || state?.notice) && <p role="status" className="company-success">{notice || state.notice}</p>}
-    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantPill value={status} /></div><div className="tenant-actions">{editable && <button className="tenant-secondary" type="button" onClick={() => open('edit')}>Edit</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}{actions}</div></div>
+    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantPill value={status} /></div><div className="tenant-actions">{editable && <button className="tenant-secondary" type="button" onClick={() => open('edit')}>Edit Tenant</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}{actions}</div></div>
       {preview && <Facts values={[[ 'Tenant ID', tenant.id], ['Tenant type', companyType(tenant)], ['Parent company', parent ? <Link to={tenantBase + '/' + encodeURIComponent(parent.id)} state={{ listUrl: back }}>{companyName(parent)}</Link> : undefined]]} />}
-      {!preview && <Facts values={[[ 'Participant ID', participant], ['TIN', tenant.tin], ['TRN', tenant.trn], ['Emirate', tenant.emirate], ['Joined date', formatTenantDate(tenant.joinedAt ?? tenant.joined)], ['Grant status', <TenantPill value={grant?.status ?? tenant.grantStatus} />]]} />}</header>
+      {<Facts values={[[ 'Participant ID', participant], ['TIN', tenant.tin], ['TRN', tenant.trn], ['Emirate', tenant.emirate], ['Joined date', formatTenantDate(tenant.joinedAt ?? tenant.joined)], ['Grant status', <TenantPill value={grant?.status ?? tenant.grantStatus} />]]} />}</header>
     {preview && tenant.legalEntityId && hasApprovedApplication(tenant) && <nav className="tenant-actions" aria-label="Go-live readiness">
       <Link className="tenant-secondary" to={'/operations/go-live/' + encodeURIComponent(tenant.id)}>Go-Live readiness</Link>
     </nav>}
@@ -230,11 +227,12 @@ function TenantDetail({ tenantId }) {
       <label className="super-tenant-mobile-tabs">Tenant section<select value={tab[0]} onChange={(event) => setParams({ tab: event.target.value }, { state: { listUrl: back } })}>{!visibleTabs.some(([id]) => id === tab[0]) && <option value={tab[0]} disabled>{tab[1]}</option>}{visibleTabs.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <div className="tenant-record-content super-tenant-detail-content"><h2>{tab[1]}</h2>{sub.error ? <div className="tenant-message"><p role="alert">{sub.error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div> : listKey && !preview && !disconnected && !Array.isArray(tenant[listKey]) && !sub.data ? <div className="tenant-message" role="status">Loading... <span className="tenant-skeleton" /></div> : content()}</div>
     </section>
-    {preview && ['edit', 'subsidiary'].includes(dialog?.type) && <TenantEditorDialog tenantId={dialog.type === 'edit' ? tenant.id : undefined} parentId={dialog.type === 'subsidiary' ? tenant.id : undefined} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message) }} />}
-    {dialog?.type === 'status' && preview && <TenantStatusConfirm row={tenant} preview targets={targets} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message) }} />}
-    {dialog && (!preview || !['status', 'edit', 'subsidiary'].includes(dialog.type)) && <UserDialog title={titles[dialog.type]} label={dialog.type === 'invite' ? 'Send Invite' : 'Confirm'} busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
+    {preview && dialog?.type === 'edit' && <TenantEditorDialog tenantId={tenant.id} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
+    {dialog?.type === 'subsidiary' && <TenantInviteDialog initialType="Subsidiary" close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
+    {dialog?.type === 'status' && <TenantStatusConfirm row={tenant} preview={preview} actor={account?.name} targets={targets} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
+    {dialog && !['status', 'edit', 'subsidiary'].includes(dialog.type) && <UserDialog title={titles[dialog.type]} label={dialog.type === 'invite' ? 'Send Invite' : 'Confirm'} busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       {dialog.type === 'status' && <><p>Current status: <TenantPill value={status} /></p><label>New status<select name="status" required defaultValue=""><option value="">Select status</option>{targets.map((value) => <option key={value}>{value}</option>)}</select></label></>}
-      {dialog.type === 'branch' && <>{field('name', 'Branch name', '', 'text', true)}<label>Location<input name="location" maxLength={120} required /></label><p>Branch ? uses parent Participant ID.</p></>}
+      {dialog.type === 'branch' && <>{field('name', 'Branch name', '', 'text', true)}{field('code', 'Code')}{field('location', 'Address', '', 'text', true)}{field('city', 'City', '', 'text', true)}<label>Emirate<select name="emirate" required defaultValue=""><option value="">Select emirate</option>{emirates.map((value) => <option key={value}>{value}</option>)}</select></label>{field('contact', 'Contact person')}{field('phone', 'Contact number', '', 'tel')}<p>A branch uses the parent's Participant ID. No separate TIN, no separate Peppol ID, no separate tenant.</p></>}
       {dialog.type === 'resend' && <p>{companyName(tenant)}</p>}
       {dialog.type === 'invite' && field('email', 'Email', '', 'email', true)}
       {dialog.type === 'grant' && <p className="status-warning">Revoking the grant disconnects this tenant.</p>}

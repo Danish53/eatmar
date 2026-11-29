@@ -7,6 +7,7 @@ import { PageHeader, PageState } from '../../components/FoundationUI.jsx'
 import { messageKey, peppolPath } from '../peppol/operationsModel.js'
 import { UserDialog } from '../users/UserAdminControls.jsx'
 import { canInspect, canRetryPreview, datePart, ftaIncomplete, labels, list, mask, normalized, text } from './invoiceMonitoring.js'
+import { invoiceTrackingHistory, invoiceTrackingStages } from './invoiceTracking.js'
 
 const tabs = [
   ['summary','Summary'], ['parties','Supplier / Buyer'], ['entity','Legal Entity & Branch'], ['lines','Line Items & Tax'],
@@ -40,12 +41,42 @@ const retryColumns = [['attempt','Attempt'],['originalTransactionRef','Original 
 function Events({ events }) {
   const rows = list(events).slice().sort((a,b)=>(Date.parse(text(a.at)) || 0) - (Date.parse(text(b.at)) || 0))
   if (!rows.length) return <PageState message="No event evidence is available." />
-  return <ol className="invoice-timeline">{rows.map((event,index)=><li key={event.id ?? index}>
+  return <ol className="invoice-timeline">{rows.map((event,index)=><li key={index}>
     <span className="invoice-event-icon" aria-hidden="true">•</span><div><strong>{text(event.name) || 'Invoice event'}</strong>
       <p>{[text(event.actor),text(event.reference)].filter(Boolean).join(' · ')}</p>
       <small>{text(event.at)}</small>{event.safeDetails && <p>{text(event.safeDetails)}</p>}</div>
     <StatusBadge value={text(event.result)} />
   </li>)}</ol>
+}
+
+function InvoiceTracking({ row, account, preview }) {
+  const audit = canInspect(account, preview, 'audit:view')
+  const permissions = {
+    audit,
+    peppol: canInspect(account, preview, 'peppol:view'),
+    fta: canInspect(account, preview, 'fta:view'),
+  }
+  const stages = invoiceTrackingStages(row, permissions)
+  return <section className="invoice-tracking" aria-labelledby="invoice-events-heading">
+    <header className="invoice-tracking-header"><h3 id="invoice-events-heading">Invoice events</h3></header>
+    <ol className="invoice-timeline invoice-tracking-stages" aria-label="Invoice status by stage">
+      {stages.map(({ label, status, at, reference }, index) => <li key={label}>
+        <span className="invoice-event-icon" aria-hidden="true">{index + 1}</span>
+        <div>
+          <strong>{label}</strong>
+          {(at || reference) && <p className="invoice-tracking-evidence">
+            {at && <time dateTime={at}>{at.replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 ')}</time>}
+            {reference && <span>Ref. {reference}</span>}
+          </p>}
+        </div>
+        <StatusBadge value={status || 'Not recorded'} />
+      </li>)}
+    </ol>
+    {audit && <details className="invoice-tracking-history">
+      <summary>Recorded event history</summary>
+      <Events events={invoiceTrackingHistory(row, permissions)} />
+    </details>}
+  </section>
 }
 
 function XmlViewer({ row, preview, account }) {
@@ -127,7 +158,7 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
           </section>
           <section className="invoice-summary-section"><h3>Amounts</h3><Facts items={totals} /></section>
         </div>
-        <h3>Invoice events</h3>{canInspect(account,preview,'audit:view') ? <Events events={row.events ?? row.auditEvents} /> : <PageState message="Event details require audit access." />}
+        <InvoiceTracking row={row} account={account} preview={preview} />
       </>
       case 'parties': return <div className="invoice-parties">{party('Supplier',row.supplier)}{party('Buyer',row.buyer)}</div>
       case 'entity': return <Facts items={[[ 'Tenant',row.tenant],['Tenant ID',row.tenantId],['Parent company',row.parentName],['Parent tenant ID',row.parentId],['Legal entity',row.legalEntity],['Entity type',row.entityType],['Legal entity ID',row.legalEntityId],['Branch',row.branch],['Branch ID',row.branchId],['Routing status',<StatusBadge value={text(row.routing)} />],['Routing details',text(row.routingEvidence?.safeDetails)]]} />

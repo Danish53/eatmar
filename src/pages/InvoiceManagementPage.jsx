@@ -1,4 +1,4 @@
-import { previewFixtures } from '../app/previewMode.js'
+﻿import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { ArrowLeft, CircleAlert, CircleCheck, Clock, Eye, Files, Landmark, Search, Send } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
@@ -135,7 +135,7 @@ function InvoiceDirectory({ direction,params,setParams }) {
   const status = (key,label) => col(key,label,row=><StatusBadge value={row[key]} />)
   const columns = [
     col('id','Invoice ID',row=><span className="invoice-record-id">{row.id}</span>),
-    col('number','Invoice number',row=><div><Link {...details(row)}>{row.number ?? row.id}</Link>{row.demo && <small>Demo</small>}</div>),
+    col('number','Invoice number',row=><div>{row.number ? <Link {...details(row)}>{row.number}</Link> : '—'}{row.demo && <small>Demo</small>}</div>),
     col('tenant','Tenant'),col('entity',sent?'Supplier / Issuing entity':'Buyer / Receiving entity',row=>row.unresolved?'Unresolved':row.legalEntity ?? row[sent?'supplier':'buyer']?.name ?? dash),
     col('partner',sent?'Buyer':'Supplier',row=>row[sent?'buyer':'supplier']?.name ?? dash),col('source','Source'),col('issued','Issue date',row=>datePart(row.issued)||dash),col('due','Due date',row=>datePart(row.due)||dash),
     col('currency','Currency'),col('net','Net amount'),col('tax','Tax amount'),col('gross','Gross amount'),col('invoiceType','Invoice type'),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DataTable from '../../components/DataTable.jsx'
 import { ParentPicker } from './TenantRelationshipFields.jsx'
@@ -84,7 +84,6 @@ export default function CompanyStructure({ tenantId, listUrl, canManage, canCrea
       <div className="company-embedded-header">
         <h3>Subsidiaries ({company.subsidiaryCount})</h3>
         <div className="tenant-actions">
-          {canCreate && company.canOwnSubsidiaries && <Link className="tenant-primary" to={tenantPath + 'new'} state={{ listUrl, groupLink: { parentId: tenantId, parentName: company.name, type: 'Subsidiary' } }}>Create subsidiary</Link>}
           {editable && company.canOwnSubsidiaries && <button type="button" className="tenant-secondary" onClick={() => open('link')}>Link existing company</button>}
         </div>
       </div>

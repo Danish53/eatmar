@@ -1,4 +1,4 @@
-import { previewFixtures } from '../../app/previewMode.js'
+﻿import { previewFixtures } from '../../app/previewMode.js'
 import { approved, currentMembership, environments, gateBlocker, gates, gateStatuses, integrationMethods, groupRecords, production, readiness, taxProfile, verificationStatuses } from './readinessModel.js'
 import { useSyncExternalStore } from 'react'
 import { appointmentBlocker, emaraTaxSource, setupPending, invitationStatus, requiredDocuments, reviewable, submissionProblem } from './onboardingApplicationModel.js'
@@ -68,19 +68,19 @@ function audit(tenant, action, before, after, reason, actor = 'Local Super Admin
   return [{ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, before, after, reason }, ...(tenant.audit ?? [])]
 }
 
-export function inviteLocalTenant({ businessName, businessEmail, expectedTin, contactName, type = tenantTypes[0], parentId, message }) {
+export function inviteLocalTenant({ businessName, businessEmail, expectedTin, contactName, type = tenantTypes[0], message }) {
   if (!businessName || !businessEmail) throw new Error('Enter the business name and email.')
-  if (!tenantTypes.includes(type) || (type === 'Subsidiary' && !eligibleParents(tenants).some(({ id }) => id === parentId))) throw new Error('Select an eligible parent company.')
+  if (!tenantTypes.includes(type)) throw new Error('Select a tenant type.')
   const matches = tenants.filter((row) => !row.sample && [row.email, row.contactEmail, row.onboarding?.email].some((value) => value?.toLowerCase() === businessEmail.toLowerCase()))
   if (matches.length > 1) throw new Error('This email matches multiple tenant records.')
   const existing = matches[0]
   if (existing?.invitation && ['Sent', 'Accepted'].includes(invitationStatus(existing.invitation))) throw new Error('An active invitation already exists.')
   if (existing?.status === 'Invited' && !existing.invitation && isActiveTenantInvite(existing)) throw new Error('An active invitation already exists.')
   if (existing && (['Archived', 'Suspended'].includes(existing.status) || existing.grant?.status === 'Revoked')) throw new Error('This tenant cannot receive an onboarding invitation.')
-  if (existing && (type !== (existing.type ?? 'Parent Company') || (type === 'Subsidiary' && parentId !== existing.parentId))) throw new Error('Select the existing tenant relationship.')
+  if (existing && type !== (existing.type ?? 'Parent Company')) throw new Error('Select the existing tenant relationship.')
   const now = new Date().toISOString()
   const invitation = { id: crypto.randomUUID(), status: 'Sent', email: businessEmail, name: contactName, message, sentAt: now, expiresAt: new Date(Date.now() + inviteLifetime).toISOString() }
-  const row = existing ?? { id: crypto.randomUUID(), name: businessName, type, parentId: type === 'Subsidiary' ? parentId : '', profile: { contactName, email: businessEmail }, email: businessEmail, contactEmail: businessEmail, expectedTin, status: 'Invited', invitationStatus: 'Pending', source: 'Invite', joinedAt: now, audit: [], users: [], invoiceRecords: [], certificates: [] }
+  const row = existing ?? { id: crypto.randomUUID(), name: businessName, type, parentId: '', profile: { contactName, email: businessEmail }, email: businessEmail, contactEmail: businessEmail, expectedTin, status: 'Invited', invitationStatus: 'Pending', source: 'Invite', joinedAt: now, audit: [], users: [], invoiceRecords: [], certificates: [] }
   const next = { ...row, invitation, inviteExpiresAt: invitation.expiresAt, audit: audit(row, 'Invitation recorded', null, 'Sent') }
   commit(existing ? tenants.map((item) => item.id === row.id ? next : item) : [next, ...tenants])
 }
@@ -108,6 +108,11 @@ export function changeLocalTenant(id, action, values) {
     const entry = { ...old, ...fields, id: branchId || crypto.randomUUID() }
     changes.branches = old ? branches.map((branch) => branch === old ? entry : branch) : [...branches, entry]
     changes.audit = audit(tenant, !old ? 'Branch added' : old.status !== entry.status ? 'Branch status changed' : 'Branch updated', old?.status, entry.name + ' - ' + entry.status)
+  } else if (action === 'record-document') {
+    if (!values?.name || !values.size) throw new Error('Select a document.')
+    const record = { ...values, id: crypto.randomUUID(), uploaded: new Date().toISOString(), verification: 'Pending Verification' }
+    changes.documents = [...(tenant.documents ?? []), record]
+    changes.audit = audit(tenant, 'Document metadata recorded', null, values.name)
   } else if (action === 'branch') {
     changes.branches = [...(tenant.branches ?? []), { id: crypto.randomUUID(), name: values.name, location: values.location }]
     changes.audit = audit(tenant, 'Branch added', null, values.name)
@@ -187,22 +192,17 @@ export function submitLocalOnboarding(id) {
 
 export function savePreviewTenant(values, id) {
   const current = tenants.find((tenant) => tenant.id === id)
-  if (id && !current) throw new Error('Tenant not found.')
+  if (!current) throw new Error('Tenant not found.')
   if (current && (current.status === 'Archived' || current.grant?.status === 'Revoked')) throw new Error('This tenant is read-only.')
   const lockedTax = current && ['Active', 'Suspended'].includes(current.status)
   const details = lockedTax ? {
     ...values, name: current.legalName ?? current.name, legalId: current.profile?.legalId ?? current.legalId, legalType: current.profile?.legalType ?? current.legalType,
     trn: current.trn, tin: current.tin, vatEffective: current.vatEffective, vat: current.vatRegistered == null ? '' : current.vatRegistered ? 'yes' : 'no',
   } : values
-  if (!current && (!details.legalId || !details.legalType || !details.contactName || !details.email)) throw new Error('Complete the required registration and contact fields.')
   const problem = tenantDraftProblem(tenants, details, current)
   if (problem) throw new Error(problem)
   const now = new Date().toISOString()
-  const row = current ?? {
-    id: crypto.randomUUID(), legalEntityId: crypto.randomUUID(), type: details.type, parentId: details.type === 'Subsidiary' ? details.parentId : '',
-    joinedAt: now, country: 'AE', source: 'Super Admin', status: 'In Onboarding', users: [], branches: [], locations: [], invoiceRecords: [], certificates: [],
-  }
-  if (!current && tenants.some((record) => record.id === row.id)) throw new Error('Tenant ID already exists. Try again.')
+  const row = current
   const { tradeName, legalType, legalId, licence, registeredAt, website, contactName, email, phone, address, city, emirate, postalCode } = details
   const profileFields = { tradeName, legalType, legalId, licence, registeredAt, website, contactName, email, phone, address, city, emirate, postalCode }
   const taxChanged = !current || ['trn', 'tin', 'vatEffective'].some((key) => (current[key] ?? '') !== (details[key] ?? '')) || (current.vatRegistered == null ? '' : current.vatRegistered ? 'yes' : 'no') !== details.vat || (current.vatGroup?.name ?? '') !== (details.groupName ?? '')
@@ -212,9 +212,9 @@ export function savePreviewTenant(values, id) {
     ...(!lockedTax && taxChanged ? { trn: details.trn, tin: details.tin, vatRegistered: details.vat ? details.vat === 'yes' : undefined,
       vatEffective: details.vatEffective, vatGroup: { ...row.vatGroup, member: Boolean(details.groupName), name: details.groupName },
       taxVerification: details.trn || details.tin || details.groupName ? 'Pending Verification' : details.vat === 'no' ? 'Not Applicable' : 'Not Provided' } : {}),
-    updatedAt: now, audit: audit(row, current ? 'Company information updated' : 'Tenant created', null, details.name),
+    updatedAt: now, audit: audit(row, 'Company information updated', null, details.name),
   }
-  commit(current ? tenants.map((record) => record.id === id ? next : record) : [next, ...tenants])
+  commit(tenants.map((record) => record.id === id ? next : record))
   return next
 }
 
@@ -267,8 +267,8 @@ export function saveApplicationDraft(id, draft, submit = false) {
       const issue = submissionProblem(accepted) || tenantDraftProblem(tenants, { ...company, trn: accepted.tax?.trn, tin: accepted.tax?.tin }, tenant)
       if (issue) throw new Error(issue)
       if (corrected && application.corrections.some(({ section, documentId, before }) => JSON.stringify(documentId ? accepted.documents?.[documentId] : accepted[section]) === before)) throw new Error('Update each requested section or document before resubmitting.')
-      if (!tenantTypes.includes(company.type) || (company.type === 'Subsidiary' && !eligibleParents(tenants, tenant.id).some(({ id }) => id === company.parentId))) throw new Error('Select an eligible parent company.')
-      if (tenant.type && (company.type !== tenant.type || (company.type === 'Subsidiary' && company.parentId !== tenant.parentId))) throw new Error('Keep the established tenant relationship.')
+      if (!tenantTypes.includes(company.type) || (company.type === 'Subsidiary' && company.parentId && !eligibleParents(tenants, tenant.id).some(({ id }) => id === company.parentId))) throw new Error('Select an eligible parent company.')
+      if (tenant.type && (company.type !== tenant.type || (company.type === 'Subsidiary' && (company.parentId ?? '') !== (tenant.parentId ?? '')))) throw new Error('Keep the established tenant relationship.')
     }
     const now = new Date().toISOString()
     const submitted = submit ? { status: 'Submitted', submittedAt: now, corrections: [], events: [{ id: crypto.randomUUID(), at: now, actor: application.email, action: corrected ? 'Application resubmitted' : 'Application submitted' }, ...application.events] } : {}
@@ -294,7 +294,7 @@ export function reviewApplication(id, action, { reason = '', agreement = '', con
       const { company, tax, structure } = draft
       const duplicate = tenantDraftProblem(tenants, { ...company, trn: tax.trn, tin: tax.tin }, tenant)
       if (duplicate) throw new Error(duplicate)
-      if (company.type === 'Subsidiary' && !eligibleParents(tenants, tenant.id).some(({ id }) => id === company.parentId)) throw new Error('The selected parent is no longer eligible.')
+      if (company.type === 'Subsidiary' && company.parentId && !eligibleParents(tenants, tenant.id).some(({ id }) => id === company.parentId)) throw new Error('The selected parent is no longer eligible.')
       changes = { name: company.name, legalName: company.name, type: company.type, parentId: company.type === 'Subsidiary' ? company.parentId : '', country: 'AE', emirate: company.emirate, legalEntityId: tenant.legalEntityId ?? crypto.randomUUID(),
         profile: { ...tenant.profile, ...company }, trn: tax.trn, tin: tax.tin, vatRegistered: tax.vat === 'Registered', vatEffective: tax.vatEffective, vatGroup: { ...tenant.vatGroup, name: tax.groupName, member: Boolean(tax.groupName) }, branches: structure.branches ?? [], documents: Object.values(draft.documents), status: tenant.status === 'Active' ? 'Active' : 'Pending Approval', stage: 'Setup Pending' }
       next.status = setupPending

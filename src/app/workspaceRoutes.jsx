@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+﻿import { lazy } from 'react'
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { canOpen, currentNavigation, navigationItems, routePath } from './navigation.js'
 import UserManagementPage from '../pages/UserManagementPage.jsx'
@@ -59,7 +59,6 @@ export const workspaceRoutes = [
   ["/dashboard", <DashboardPage />],
   ["/super-admin/groups", <TenantGroupsPage />],
   ["/super-admin/tenants", <TenantsPage />],
-  ["/super-admin/tenants/create", <TenantEditor />],
   ["/super-admin/tenants/:tenantId/edit", <TenantEditor />],
   ["/super-admin/tenants/:tenantId", <TenantDetailPage />],
   ["/operations/tenants", <LegacyTenants />],

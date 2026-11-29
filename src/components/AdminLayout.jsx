@@ -1,4 +1,5 @@
 ﻿import { Suspense, useEffect, useRef, useState } from 'react'
+import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
 import { canOpen, currentNavigation, navigation, navigationUrl } from '../app/navigation.js'
@@ -17,7 +18,7 @@ export default function AdminLayout({ onSignOut, account }) {
   const closeButton = useRef(null)
   const sidebar = useRef(null)
   const current = currentNavigation(pathname, search)
-  const visible = navigation.filter((group) => !group.hidden && group.label !== 'Tax & Peppol Management').map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && !['groups', 'onboarding'].includes(item.id) && canOpen(item, account)) })).filter(({ items }) => items.length)
+  const visible = navigation.filter((group) => !group.hidden && group.label !== 'Tax & Peppol Management').map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && item.id !== 'onboarding' && canOpen(item, account)) })).filter(({ items }) => items.length)
 
   useEffect(() => {
     if (menuOpen) closeButton.current?.focus()
@@ -84,6 +85,7 @@ export default function AdminLayout({ onSignOut, account }) {
       <main className="main-content">
         <PageErrorBoundary key={pathname}>
           <Suspense fallback={<PageState type="loading" message="Loading workspace..." />}>
+            <TenantEnvironmentBanner environment={account?.environment} />
             <Outlet />
           </Suspense>
         </PageErrorBoundary>

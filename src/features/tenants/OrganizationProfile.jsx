@@ -133,7 +133,6 @@ export default function OrganizationProfile({ tenant, onUpdate, permissions, ini
             {input('Phone', 'phone', { type: 'tel', required: true })}
             {input('Organization email', 'contactEmail', { type: 'email', required: true })}
             {input('Full registered address', 'address', { required: true })}
-            <TextField label="Country" value="United Arab Emirates" readOnly />
             <TextField label="Issuing authority" value={tenant.authority} readOnly />
             {Object.entries({ city: 'City', building: 'Building number', street: 'Street', postalCode: 'Postal code', freeZone: 'Free Zone', legalJurisdiction: 'Registration jurisdiction', legalInformation: 'Additional legal information', fax: 'Fax' }).map(([key, label]) => (
               <TextField key={key} label={label} value={tenant.onboardingDetails?.[key]} readOnly />

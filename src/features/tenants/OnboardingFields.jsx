@@ -1,4 +1,4 @@
-import { emirates, participantId, plans, legalTypes } from './model.js'
+﻿import { emirates, participantId, plans, legalTypes } from './model.js'
 import TenantRelationshipFields from './TenantRelationshipFields.jsx'
 
 function Field({ label, name, draft, update, error, validationMessage, onValidation, required = true, ...props }) {
@@ -65,7 +65,6 @@ export default function OnboardingFields({ step, onEdit, draft, update, existing
         <Field label="Full Business Address" name="address" placeholder="Street, area, emirate" {...fields} />
         {!existing && <>
           <Field label="City" name="city" {...fields} />
-          <label>Country<input value="United Arab Emirates" readOnly /></label>
           <Field label="Currency" name="currency" pattern="[A-Za-z]{3}" maxLength={3} {...fields} />
           <Field label="Building Number" name="building" {...optional} />
           <Field label="Street Name" name="street" {...optional} />
@@ -102,7 +101,7 @@ export default function OnboardingFields({ step, onEdit, draft, update, existing
       {!existing && <>
         <Field label="VAT Tax Scheme" name="vatScheme" {...fields} />
         <Field label="Trade Licence Expiry" name="licenceExpiry" type="date" {...optional} />
-        <Field label="Registration Authority / Passport Country" name="legalJurisdiction" {...optional} />
+        <Field label="Registration Authority" name="legalJurisdiction" {...optional} />
         <Choice label="Free Zone" name="freeZone" options={['Yes', 'No']} {...fields} />
         <Field label="Additional Legal Information" name="legalInformation" {...optional} />
         <Field label="Seller Identifier (IBT-029)" name="sellerIdentifier" {...optional} />

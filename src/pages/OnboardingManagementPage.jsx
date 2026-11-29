@@ -1,4 +1,4 @@
-import { previewFixtures } from '../app/previewMode.js'
+﻿import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
@@ -144,7 +144,7 @@ function Review({ tenant, tenants }) {
   const [tab,title] = tabs.find(([id])=>id===params.get('tab')) ?? tabs[0]
   const docs = Object.values(draft.documents ?? {})
   const missing = requiredDocuments(draft).filter(([id])=>draft.documents?.[id]?.status!=='Verified')
-  const approvalBlocker = appointmentBlocker(application) || (draft.company?.type === 'Subsidiary' && !eligibleParents(tenants,tenant.id).some(({id})=>id===draft.company.parentId) ? 'The selected parent is no longer eligible.' : '') || submissionProblem(draft) || (missing.length ? 'Verify required documents: ' + missing.map(([,name])=>name).join(', ') : application.corrections?.length ? 'Resolve correction requests.' : '')
+  const approvalBlocker = appointmentBlocker(application) || (draft.company?.type === 'Subsidiary' && draft.company?.parentId && !eligibleParents(tenants,tenant.id).some(({id})=>id===draft.company.parentId) ? 'The selected parent is no longer eligible.' : '') || submissionProblem(draft) || (missing.length ? 'Verify required documents: ' + missing.map(([,name])=>name).join(', ') : application.corrections?.length ? 'Resolve correction requests.' : '')
   const parent = tenants.find(({ id })=>id===draft.company?.parentId)
   function open(action,doc){setError('');setCorrectionSection('company');setDialog({action,doc})}
   function submit(event) {

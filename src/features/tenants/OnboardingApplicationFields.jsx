@@ -1,7 +1,6 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { documentTypes, fileLimit } from './onboardingApplicationModel.js'
 import { emirates, legalTypes } from './model.js'
-import TenantParentFields from './TenantParentFields.jsx'
 
 export const companyFields = [['name','Registered legal name',true], ['tradeName','Trading name'], ['legalType','Legal entity type',true,legalTypes], ['legalId','Registration number',true], ['licence','Trade licence number'], ['registeredAt','Registration date',false,'date'], ['website','Website',false,'url'], ['address','Business address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['postalCode','Postal code']]
 export const taxFields = [['vat','VAT registration',true,['Registered','Not Registered','Pending Registration','Not Applicable']], ['trn','TRN'], ['tin','TIN'], ['vatEffective','VAT effective date',false,'date'], ['groupName','FTA Tax Group reference']]
@@ -54,9 +53,6 @@ export default function OnboardingApplicationFields({ section, draft, update, te
   return <div className="tenant-editor-grid">
     {section === 'company' && <>
       <label>Tenant type<select value={companyType} disabled={Boolean(tenant.type)} onChange={(event) => update(section,{...value,type:event.target.value,parentId:''})}><option>Parent Company</option><option>Subsidiary</option></select></label>
-      <label>Country of registration<input readOnly value="United Arab Emirates" /></label>
-      {companyType === 'Subsidiary' && (tenant.type ? <label>Parent company<input readOnly value={tenants.find((row) => row.id === value.parentId)?.name ?? 'Unavailable'} /></label> :
-        <TenantParentFields rows={tenants.filter((row) => row.id !== tenant.id)} value={value.parentId ?? ''} onChange={(id) => set('parentId',id)} />)}
     </>}
     <Fields fields={schema[section]} value={value} update={set} />
   </div>

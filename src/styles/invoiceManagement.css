@@ -75,6 +75,20 @@
 .invoice-summary-party { display: grid; gap: 4px; background: var(--surface-subtle); overflow-wrap: anywhere; }
 .invoice-summary-party strong { font-size: .8125rem; }
 .invoice-evidence-facts dd, .invoice-timeline :is(p, small) { overflow-wrap: anywhere; }
+.invoice-tracking { min-width: 0; border: 1px solid var(--border); border-radius: 7px; }
+.invoice-tracking-header { padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); border-radius: 7px 7px 0 0; }
+.invoice-tracking-header h3 { margin: 0; font-size: .875rem; }
+.invoice-tracking-stages { padding: 3px 12px; }
+.invoice-tracking-stages li { align-items: start; column-gap: 10px; padding-block: 6px; }
+.invoice-tracking-stages li > div { padding-block: 3px; overflow-wrap: anywhere; }
+.invoice-tracking-stages .invoice-event-icon { color: var(--primary); background: var(--surface-accent); font-size: .6875rem; font-weight: 650; }
+.invoice-tracking-stages .invoice-badge { align-self: start; margin-top: 2px; max-width: min(120px, 35vw); white-space: normal; overflow-wrap: anywhere; }
+.invoice-tracking-evidence { display: flex; flex-wrap: wrap; column-gap: 10px; font-variant-numeric: tabular-nums; }
+.invoice-tracking-evidence > * { min-width: 0; }
+.invoice-tracking-history { border-top: 1px solid var(--border); }
+.invoice-tracking-history summary { width: fit-content; padding: 9px 12px; color: var(--primary); font-size: .8125rem; font-weight: 550; cursor: pointer; }
+.invoice-tracking-history .invoice-timeline { padding: 0 12px 6px; }
+.invoice-tracking-history .invoice-badge { max-width: min(120px, 35vw); white-space: normal; overflow-wrap: anywhere; }
 .invoice-evidence .table-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .invoice-evidence-table td:last-child { white-space: normal; min-width: 150px; overflow-wrap: anywhere; }
 .invoice-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; }

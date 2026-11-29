@@ -1,8 +1,7 @@
-import { useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+﻿import { useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageState } from '../../components/FoundationUI.jsx'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import TenantParentFields from './TenantParentFields.jsx'
 import { emirates, legalTypes } from './model.js'
 import { savePreviewTenant, tenantBase, useLocalTenants } from './localTenantState.js'
 import { companyName, companyType, tenantTypes } from './tenantDirectoryModel.js'
@@ -12,27 +11,26 @@ import '../../styles/tenantDirectory.css'
 
 export default function TenantEditor() {
   const { tenantId } = useParams()
-  const [params] = useSearchParams()
   const { state } = useLocation()
   const navigate = useNavigate()
   const back = state?.returnTo ?? (tenantId ? tenantBase + '/' + encodeURIComponent(tenantId) : tenantBase)
-  return <TenantEditorDialog tenantId={tenantId} parentId={params.get('parent')} close={() => navigate(back, { replace: true })} saved={(message) => navigate(back, { replace: true, state: { notice: message } })} />
+  return <TenantEditorDialog tenantId={tenantId} close={() => navigate(back, { replace: true })} saved={(message) => navigate(back, { replace: true, state: { notice: message } })} />
 }
 
-export function TenantEditorDialog({ tenantId, parentId, close, saved }) {
+export function TenantEditorDialog({ tenantId, close, saved }) {
   const rows = useLocalTenants()
   const tenant = rows.find(({ id }) => id === tenantId)
-  if (!isTenantPreview() || (tenantId && (!tenant || tenant.status === 'Archived' || tenant.grant?.status === 'Revoked'))) {
+  if (!isTenantPreview() || (!tenant || tenant.status === 'Archived' || tenant.grant?.status === 'Revoked')) {
     return <PageState type="error" message="Tenant editing is unavailable for this record." />
   }
-  return <EditorForm key={tenantId ?? 'new'} rows={rows} tenant={tenant} parentId={parentId} close={close} saved={saved} />
+  return <EditorForm key={tenantId} rows={rows} tenant={tenant} close={close} saved={saved} />
 }
 
-function EditorForm({ rows, tenant, parentId, close, saved }) {
+function EditorForm({ rows, tenant, close, saved }) {
   const [error, setError] = useState('')
   const [draft, setDraft] = useState(() => ({
-    ...tenant?.profile, type: tenant ? companyType(tenant) : parentId ? 'Subsidiary' : 'Parent Company',
-    parentId: tenant?.parentId ?? parentId ?? '', name: tenant ? companyName(tenant) : '',
+    ...tenant?.profile, type: companyType(tenant),
+    parentId: tenant.parentId ?? '', name: tenant ? companyName(tenant) : '',
     licence: tenant?.profile?.licence ?? tenant?.licence, email: tenant?.profile?.email ?? tenant?.contactEmail ?? tenant?.email,
     emirate: tenant?.emirate, legalId: tenant?.profile?.legalId ?? tenant?.legalId, legalType: tenant?.profile?.legalType ?? tenant?.legalType,
     trn: tenant?.trn, tin: tenant?.tin, vatEffective: tenant?.vatEffective, groupName: tenant?.vatGroup?.name,
@@ -51,7 +49,7 @@ function EditorForm({ rows, tenant, parentId, close, saved }) {
     const values = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]))
     try {
       savePreviewTenant(values, tenant?.id)
-      saved(tenant ? 'Tenant changes saved in this browser.' : 'Tenant added in this browser.')
+      saved('Tenant changes saved in this browser.')
     } catch (failure) { setError(failure.message) }
   }
 
@@ -68,18 +66,15 @@ function EditorForm({ rows, tenant, parentId, close, saved }) {
       })}
     </select>
   </label>
-  const country = (label) => <label>{label}<input readOnly value="United Arab Emirates" /></label>
-  return <UserDialog title={tenant ? 'Edit Tenant' : 'Add Tenant'} showClose className="tenant-editor-dialog"
-    label={tenant ? 'Save Changes' : 'Create Tenant'} error={error} close={close} submit={submit}>
+  return <UserDialog title="Edit Tenant" showClose className="tenant-editor-dialog"
+    label="Save Changes" error={error} close={close} submit={submit}>
     <section className="tenant-editor-section"><h3>Tenant information</h3><div className="tenant-editor-grid">
       {tenant && <label>Tenant ID<input readOnly value={tenant.id} /></label>}
       {select('type', 'Tenant type', tenantTypes, true, Boolean(tenant))}
       {field('name', 'Registered company name', 'text', true, locked)}
       {field('tradeName', 'Trading name')}
-      {country('Country of registration')}
       {select('legalType', 'Legal entity type', legalTypes, !tenant, Boolean(locked))}
-      {draft.type === 'Subsidiary' && (tenant ? <label>Parent company<input readOnly value={parent ? companyName(parent) : 'Unavailable'} /></label> :
-        <TenantParentFields rows={rows} value={draft.parentId} onChange={(value) => set('parentId', value)} />)}
+      {draft.type === 'Subsidiary' && <label>Parent company<input readOnly value={parent ? companyName(parent) : 'Not linked'} /></label>}
     </div></section>
     <section className="tenant-editor-section"><h3>Registration information</h3><div className="tenant-editor-grid">
       {field('legalId', 'Registration number', 'text', !tenant, locked)}{field('licence', 'Trade licence number')}
@@ -87,7 +82,7 @@ function EditorForm({ rows, tenant, parentId, close, saved }) {
     </div></section>
     <section className="tenant-editor-section"><h3>Contact information</h3><div className="tenant-editor-grid">
       {field('contactName', 'Primary contact', 'text', !tenant)}{field('email', 'Business email', 'email', !tenant)}
-      {field('phone', 'Business phone', 'tel')}{field('city', 'City')}{select('emirate', 'Emirate', emirates)}{country('Country')}
+      {field('phone', 'Business phone', 'tel')}{field('city', 'City')}{select('emirate', 'Emirate', emirates)}
       {field('address', 'Business address')}{field('postalCode', 'Postal code')}
     </div></section>
     <section className="tenant-editor-section"><h3>Tax information</h3><div className="tenant-editor-grid">

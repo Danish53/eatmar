@@ -1,8 +1,6 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Mail, Search } from 'lucide-react'
-import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
-import { managedStatusTargets } from '../features/tenants/tenantDirectoryModel.js'
 import PreviewTenantDirectory from '../features/tenants/PreviewTenantDirectory.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import '../styles/tenantDirectory.css'
@@ -39,7 +37,6 @@ function ManagedTenantDirectory() {
   const local = useLocalTenants()
   const preview = isTenantPreview()
   const account = readManagedAccount()
-  const statusTargets = (row) => row.tenantId ? managedStatusTargets(tenantDisplayStatus(row),permission=>Boolean(account?.permissions?.includes(permission))) : []
   const canInvite = preview || account?.permissions?.includes('tenants:onboard')
   const search = params.get('search') ?? params.get('q') ?? ''
   const page = Math.max(1, Math.floor(Number(params.get('page')) || 1))
@@ -78,8 +75,8 @@ function ManagedTenantDirectory() {
     setBusy(true)
     setFailure('')
     try {
-      await tenantAction(dialog.row.tenantId, 'resend', { actor: account?.name })
-      complete(preview ? 'Invitation saved in this browser.' : 'Invite sent')
+      await tenantAction(dialog.row.tenantId, dialog.type, { actor: account?.name, reason: String(new FormData(event.currentTarget).get('reason') ?? '').trim() })
+      complete(dialog.type === 'revoke-invite' ? 'Invitation revoked.' : 'Invite sent')
     } catch (problem) { setFailure(problem.message) }
     finally { setBusy(false) }
   }
@@ -87,16 +84,18 @@ function ManagedTenantDirectory() {
   const columns = fields.map(([id, label]) => ({
     id, label, render: (row) => {
       const values = { participant: row.participantId ?? row.participant, source: sourceLabel(row.source), invoices: row.invoicesThisMonth ?? row.invoices }
-      if (id === 'status') return <TenantStatusControl row={row} targets={statusTargets(row)} select={initialStatus=>setDialog({type:'status',row,initialStatus})} />
+      if (id === 'status') return <TenantPill value={tenantDisplayStatus(row)} />
       if (id === 'grant') return <TenantPill value={row.grant?.status ?? row.grantStatus} />
       if (id === 'joined') return formatTenantDate(row.joinedAt ?? row.joined)
       if (id !== 'name') return values[id] ?? row[id] ?? '—'
       const route = tenantBase + '/' + encodeURIComponent(row.tenantId)
       const pending = !['Archived', 'Disconnected'].includes(tenantDisplayStatus(row)) && (['Invited', 'Pending'].includes(row.status) || ['Invited', 'Pending'].includes(row.invitationStatus ?? row.inviteStatus))
       return <div className="super-tenant-row-name"><strong>{row.legalName ?? row.name}</strong>
+        {(row.parentName ?? row.parentCompanyName) && <small>Subsidiary of {row.parentName ?? row.parentCompanyName}</small>}
         {isUuid(row.tenantId) && <div className="tenant-actions">
-          <Link to={route} state={{ listUrl }}>View</Link>
+          <Link to={route} state={{ listUrl }}>View Details</Link>
           {canInvite && pending && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'resend', row }) }}>Resend Invite</button>}
+          {canInvite && row.status === 'Invited' && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'revoke-invite', row }) }}>Revoke Invite</button>}
           <Link to={route + '?tab=invoices'} state={{ listUrl }}>View Invoices</Link><Link to={route + '?tab=audit'} state={{ listUrl }}>View Audit Log</Link>
         </div>}
       </div>
@@ -122,9 +121,9 @@ function ManagedTenantDirectory() {
       </footer>
     </section>
     {dialog?.type === 'invite' && <TenantInviteDialog close={() => setDialog(null)} saved={complete} />}
-    {dialog?.type==='status' && <TenantStatusConfirm row={dialog.row} targets={statusTargets(dialog.row)} initialStatus={dialog.initialStatus} actor={account?.name} close={()=>setDialog(null)} saved={complete} />}
-    {dialog?.type==='resend' && <UserDialog title="Resend Invite" label="Resend Invite" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
+    {['resend', 'revoke-invite'].includes(dialog?.type) && <UserDialog title={dialog.type === 'resend' ? 'Resend Invite' : 'Revoke Invite'} label="Confirm" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       <p>{dialog.row.legalName ?? dialog.row.name}</p>
+      {dialog.type === 'revoke-invite' && <label>Reason<input name="reason" required maxLength={500} /></label>}
     </UserDialog>}
   </div>
 }
