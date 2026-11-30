@@ -1,3 +1,5 @@
+﻿import { peppolStatus, tddStatus } from './ftaModel.js'
+
 export const invoiceBase = '/operations/invoices'
 export const invoiceId = (row) => row.id ?? row.uuid
 export const text = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
@@ -32,14 +34,13 @@ export function normalizeInvoice(row, direction, tenant) {
     invoiceType: row.invoiceType ?? row.documentType ?? row.document,
     net: row.netAmount ?? row.netTotal, tax: row.taxAmount ?? row.taxTotal ?? row.tax, gross: row.grossAmount ?? row.total ?? row.amount,
     business: row.businessStatus ?? row.processingStatus, validation: row.validationStatus ?? row.validation?.status, validationEvidence: row.validationEvidence ?? row.validation,
-    exchange: row.exchangeStatus ?? row.deliveryStatus ?? row.delivery,
+    exchange: peppolStatus(row.exchangeStatus ?? row.deliveryStatus ?? row.delivery ?? row.exchange),
     receipt: direction === 'AP' ? row.receiptStatus : undefined, erp: row.erpDeliveryStatus, tenantDelivery: row.tenantDeliveryStatus ?? row.erpDeliveryStatus,
-    reporting: row.ftaStatus ?? row.fta ?? row.reporting?.status, reportingEvidence: row.reportingEvidence ?? row.reporting, routing, routingEvidence: row.routing, unresolved,
+    reporting: tddStatus(row), reportingEvidence: row.reportingEvidence ?? row.reporting, routing, routingEvidence: row.routing, unresolved,
   }
 }
-export const ftaIncomplete = (row) => normalized(row.exchange) === 'delivered' && !['acknowledged','reported','not required','not applicable'].includes(normalized(row.reporting))
+export const ftaIncomplete = row => row.exchange === 'Delivered' && row.reporting !== 'Confirmed'
 export const canInspect = (account, preview, permission) => preview || Boolean(account?.permissions?.includes(permission))
-export const canRetryPreview = (row, preview) => preview && row.demo === true && row.direction === 'AR' && !!row.originalTransactionRef && normalized(row.reporting) === 'failed' && !['failed','rejected'].includes(normalized(row.validation)) && !['failed','rejected'].includes(normalized(row.exchange))
 export const list = (value) => Array.isArray(value) ? value.filter((row) => row && typeof row === 'object') : []
 export const datePart = (value) => text(value).slice(0,10)
 
@@ -48,10 +49,10 @@ export function invoiceMetrics(rows, sent) {
   return sent ? [
     ['Total AR invoices',rows.length], ['Submitted',count('business',['submitted'])], ['Delivered',count('exchange',['delivered'])],
     ['Rejected / failed',rows.length && !rows.some(row => normalized(row.exchange) || normalized(row.business)) ? null : rows.filter(row => ['rejected','failed'].includes(normalized(row.exchange)) || normalized(row.business)==='rejected').length],
-    ['Pending exchange',count('exchange',['pending','queued','sent','processing','retry pending'])], ['FTA reporting failed',count('reporting',['failed'])],
+    ['Pending exchange',count('exchange',['pending','queued','sent','processing','retry pending'])], ['FTA reporting rejected',count('reporting',['rejected'])],
   ] : [
     ['Total AP invoices',rows.length], ['Received',count('receipt',['received'])], ['Delivered to tenant',count('tenantDelivery',['delivered'])],
     ['Validation failed',count('validation',['failed'])], ['Pending delivery',count('tenantDelivery',['pending','queued','retry pending'])],
-    ['Reporting issues',count('reporting',['failed','investigation','retry pending'])],
+    ['Reporting issues',count('reporting',['rejected','withdrawn'])],
   ]
 }

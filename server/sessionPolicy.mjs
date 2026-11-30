@@ -9,4 +9,6 @@
 }
 
 export const sessionLifetime = minutes('ASP_SESSION_LIFETIME_MINUTES', 480, 1440)
-export const sessionIdle = Math.min(minutes('ASP_SESSION_IDLE_MINUTES', 30, 1440), sessionLifetime)
+const configuredIdle = minutes('ASP_SESSION_IDLE_MINUTES', 1440, 1440)
+export const sessionIdleLimit = value => Math.min(value * 60_000, configuredIdle, sessionLifetime)
+export const sessionIdle = sessionIdleLimit(60)

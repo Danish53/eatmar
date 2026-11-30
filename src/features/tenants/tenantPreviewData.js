@@ -1,4 +1,4 @@
-const companyNames = ['Sample Juniper Trading', 'Sample Juniper Logistics', 'Sample Juniper Retail', 'Sample Acacia Services', 'Sample Saffron Supplies', 'Sample Coral Works', 'Sample Amber Studio', 'Sample Indigo Materials', 'Sample Olive Foods', 'Sample Copper Labs', 'Sample Cedar Equipment']
+﻿const companyNames = ['Sample Juniper Trading', 'Sample Juniper Logistics', 'Sample Juniper Retail', 'Sample Acacia Services', 'Sample Saffron Supplies', 'Sample Coral Works', 'Sample Amber Studio', 'Sample Indigo Materials', 'Sample Olive Foods', 'Sample Copper Labs', 'Sample Cedar Equipment']
 export const sampleTenants = companyNames.map((name, index) => {
   const id = 'sample-tenant-' + String(index + 1).padStart(2, '0')
   const joinedAt = '2026-11-' + String(index + 10).padStart(2, '0') + 'T09:00:00Z'
@@ -20,7 +20,7 @@ export const sampleTenants = companyNames.map((name, index) => {
       { id: 'sample-branch-02', name: 'Sample service desk', city: 'Sharjah', emirate: 'Sharjah', country: 'AE', status: 'Inactive' },
     ] : [],
     documents: index === 0 ? [{ id: 'sample-doc-01', name: 'Sample trade licence', type: 'Trade License', uploaded: joinedAt, verification: 'Pending Verification' }] : [],
-    audit: [{ id: id + '-created', action: 'Tenant created', actor: 'Sample Super Admin', at: joinedAt }],
+    audit: [{ id: id + '-created', action: 'Tenant created', actor: 'Sample Super Admin', at: joinedAt, before: null, after: { status, name } }],
     users: [], invoiceRecords: [], certificates: [],
   }
 })

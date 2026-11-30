@@ -40,8 +40,8 @@ export default function TenantGroupsPage() {
   const localTenants = useLocalTenants()
   const endpoint = id ? groupsApi + '/' + encodeURIComponent(id) : groupsApi
   const remote = useTenantResource(preview ? null : endpoint, revision)
-  const group = id ? preview ? groups.find((item) => item.id === id) : remote.data?.group ?? remote.data : null
-  const localRows = groups.map((item) => {
+  const group = id ? preview ? groups.find((item) => item.id === id && !item.removed) : remote.data?.group ?? remote.data : null
+  const localRows = groups.filter((item) => !item.removed).map((item) => {
     const members = item.memberIds.map((memberId) => localTenants.find((row) => row.id === memberId)).filter(Boolean)
     return { ...item, parent: localTenants.find((row) => row.id === item.parentId), members,
       invoicesThisMonth: members.reduce((sum, member) => sum + (member.invoicesThisMonth ?? member.invoices ?? 0), 0) }
@@ -51,19 +51,20 @@ export default function TenantGroupsPage() {
   const members = detail?.members ?? []
   const candidateParams = new URLSearchParams({ search: query, status: 'Active', page: '1', limit: '50' })
   const candidatesResponse = useTenantResource(!preview && ['create', 'link'].includes(dialog?.type) ? tenantsApi + '?' + candidateParams : null, revision)
-  const occupied = new Set(groups.flatMap((item) => [item.parentId, ...item.memberIds]))
+  const occupied = new Set(groups.filter((item) => !item.removed && item.id !== id).flatMap((item) => [item.parentId, ...item.memberIds]))
   const candidates = (preview ? localTenants : resourceRows(candidatesResponse.data)).filter((row) => tenantDisplayStatus(row) === 'Active' &&
+    (dialog?.type !== 'edit' || tenantIdOf(row) === detail?.parentId || (!occupied.has(tenantIdOf(row)) && !members.some((member) => tenantIdOf(member) === tenantIdOf(row) || !member.tin || member.tin === row.tin) && (!members.length || row.tin))) &&
     (!preview || String(row.legalName ?? row.name).toLowerCase().includes(query.trim().toLowerCase())) &&
     (dialog?.type !== 'link' || (tenantIdOf(row) !== (detail?.parentId ?? tenantIdOf(parent ?? {})) && !occupied.has(tenantIdOf(row)) && !row.groupId && !members.some((member) => tenantIdOf(member) === tenantIdOf(row)))))
   const selected = candidates.find((row) => tenantIdOf(row) === selectedId)
   const invoiceRows = preview ? members.flatMap((member) => (member.invoiceRecords ?? []).map((row) => ({ ...row, tenantId: tenantIdOf(member), memberName: member.name }))) : detail?.invoices ?? []
   const list = preview ? localRows : keyRows(resourceRows(remote.data))
 
-  function open(type, member) { setDialog({ type, member }); setError(''); setQuery(''); setSelectedId(''); setSeparate('') }
+  function open(type, member) { setDialog({ type, member }); setError(''); setQuery(''); setSelectedId(type === 'edit' ? detail?.parentId ?? '' : ''); setSeparate('') }
   function navigate(groupId, selectedTab) { setParams(groupId ? { group: groupId, ...(selectedTab ? { tab: selectedTab } : {}) } : {}) }
   function store(next) { setGroups(next); try { sessionStorage.setItem(groupStorage, JSON.stringify(next)) } catch { /* Keep current state. */ } }
   function saveGroup(next) { store(groups.map((row) => row.id === next.id ? next : row)) }
-  function audit(action, reason) { return [{ id: crypto.randomUUID(), action, reason, actor: account?.name ?? 'Local Super Admin', at: new Date().toISOString() }, ...(group?.audit ?? [])] }
+  function audit(action, reason, before, after) { return [{ id: crypto.randomUUID(), action, reason, before, after, actor: account?.name ?? 'Local Super Admin', at: new Date().toISOString() }, ...(group?.audit ?? [])] }
 
   async function submit(event) {
     event.preventDefault()
@@ -71,26 +72,29 @@ export default function TenantGroupsPage() {
     const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()]))
     const type = dialog.type
     setError('')
-    if (['create', 'link'].includes(type) && !selected) { setError('Select an eligible active tenant.'); return }
-    if (type === 'create' && !values.name) { setError('Enter a group name.'); return }
+    if (['create', 'link', 'edit'].includes(type) && !selected) { setError('Select an eligible active tenant.'); return }
+    if (['create', 'edit'].includes(type) && !values.name) { setError('Enter a group name.'); return }
     if (type === 'link' && (separate !== 'yes' || !selected.tin || !parent?.tin || selected.tin === parent.tin)) {
       setError(separate !== 'yes' ? 'A group member must be a separate legal entity.' : 'The member and parent must have different verified TINs.')
       return
     }
-    if (['unlink', 'billing'].includes(type) && !values.reason) { setError('Enter a reason.'); return }
+    if (type === 'delete' && (!preview || group.memberIds.length)) { setError('Unlink every member before deleting this group.'); return }
+    if ((['unlink', 'billing', 'delete'].includes(type) || (type === 'edit' && selectedId !== group.parentId)) && !values.reason) { setError('Enter a reason.'); return }
     setBusy(true)
     try {
       if (preview) {
         if (type === 'create') store([...groups, { id: crypto.randomUUID(), name: values.name, parentId: selectedId, memberIds: [], billParent: true, createdAt: new Date().toISOString(), audit: audit('Group created') }])
         else if (type === 'link') saveGroup({ ...group, memberIds: [...group.memberIds, selectedId], audit: audit('Member linked', selected.name) })
         else if (type === 'unlink') saveGroup({ ...group, memberIds: group.memberIds.filter((item) => item !== tenantIdOf(dialog.member)), audit: audit('Member unlinked', values.reason) })
+        else if (type === 'delete') { saveGroup({ ...group, removed: true, audit: audit('Group removed', values.reason, { name: group.name, parentId: group.parentId }, 'Removed') }); navigate() }
+        else if (type === 'edit') saveGroup({ ...group, name: values.name, parentId: selectedId, audit: audit('Group updated', values.reason || 'Name updated', { name: group.name, parentId: group.parentId }, { name: values.name, parentId: selectedId }) })
         else if (type === 'billing') saveGroup({ ...group, billParent: !group.billParent, audit: audit('Billing preference changed', values.reason) })
       } else {
         const path = { create: '', link: '/members', unlink: '/members/' + encodeURIComponent(tenantIdOf(dialog.member ?? {})) + '/unlink', billing: '/billing' }[type]
         await userRequest(endpoint + path, { data: { ...values, ...(type === 'create' ? { parentTenantId: selectedId } : type === 'link' ? { tenantId: selectedId, separateLegalEntity: true } : type === 'billing' ? { billParent: !detail.billParent } : {}) } })
       }
       setDialog(null)
-      setNotice({ create: 'Group created.', link: 'Member linked.', unlink: 'Member unlinked.', billing: 'Billing preference saved.' }[type])
+      setNotice({ create: 'Group created.', link: 'Member linked.', unlink: 'Member unlinked.', billing: 'Billing preference saved.', edit: 'Group saved.', delete: 'Group removed.' }[type])
       refresh((value) => value + 1)
     } catch (failure) { setError(failure.message) }
     finally { setBusy(false) }
@@ -112,11 +116,11 @@ export default function TenantGroupsPage() {
   ]
   const loading = !preview && !remote.data && !remote.error
 
-  return <div className="tenants-view super-tenants">
+  return <div className="tenants-view tenant-directory super-tenants">
     {id && <Link className="tenant-back" to={groupRoute}><ArrowLeft size={15} aria-hidden="true" /> Back to groups</Link>}
     <header className="page-heading"><div><h1>{detail?.name ?? 'Groups'}</h1>{parent && <p>Parent tenant <Link to={tenantLink(parent)}>{parent.name}</Link> · {detail.memberCount ?? members.length} members</p>}</div>
       {!id && mayManage && <button type="button" className="tenant-primary" onClick={() => open('create')}><Plus size={15} aria-hidden="true" /> Create Group</button>}
-      {detail && <div className="tenant-actions">{mayInvite && <button type="button" className="tenant-secondary" onClick={() => open('invite')}>Invite Subsidiary</button>}{mayManage && <button type="button" className="tenant-primary" onClick={() => open('link')}>Link Member</button>}</div>}
+      {detail && <div className="tenant-actions">{preview && mayManage && <><button type="button" className="tenant-secondary" onClick={() => open('edit')}>Edit Group</button><button type="button" className="tenant-secondary" disabled={members.length > 0} title={members.length ? 'Unlink all members before deleting the group' : undefined} onClick={() => open('delete')}>Delete Group</button></>}{mayInvite && <button type="button" className="tenant-secondary" onClick={() => open('invite')}>Invite Subsidiary</button>}{mayManage && <button type="button" className="tenant-primary" onClick={() => open('link')}>Link Member</button>}</div>}
     </header>
     {notice && <p className="company-success" role="status">{notice}</p>}
     {remote.error && <div className="tenant-message"><p role="alert">{remote.error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div>}
@@ -144,11 +148,11 @@ export default function TenantGroupsPage() {
       </div>
     </section>}
     {dialog?.type === 'invite' && <TenantInviteDialog initialType="Subsidiary" close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message) }} />}
-    {dialog && dialog.type !== 'invite' && <UserDialog title={{ create: 'Create Group', link: 'Link Member', unlink: 'Unlink Member', billing: 'Change Billing Preference' }[dialog.type]} label={dialog.type === 'create' ? 'Create Group' : dialog.type === 'link' ? 'Link Member' : 'Confirm'} busy={busy} error={error || candidatesResponse.error?.message} close={() => setDialog(null)} submit={submit} submitDisabled={dialog.type === 'link' && separate === 'no'}>
-      {dialog.type === 'create' && <label>Group name<input name="name" required maxLength={120} /></label>}
-      {['create', 'link'].includes(dialog.type) && <>
+    {dialog && dialog.type !== 'invite' && <UserDialog title={{ create: 'Create Group', link: 'Link Member', unlink: 'Unlink Member', billing: 'Change Billing Preference', edit: 'Edit Group', delete: 'Delete Group' }[dialog.type]} label={dialog.type === 'create' ? 'Create Group' : dialog.type === 'link' ? 'Link Member' : 'Confirm'} busy={busy} error={error || candidatesResponse.error?.message} close={() => setDialog(null)} submit={submit} submitDisabled={dialog.type === 'link' && separate === 'no'}>
+      {['create', 'edit'].includes(dialog.type) && <label>Group name<input name="name" defaultValue={dialog.type === 'edit' ? detail.name : ''} required maxLength={120} /></label>}
+      {['create', 'link', 'edit'].includes(dialog.type) && <>
         <label>Find an active tenant<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedId('') }} /></label>
-        <label>{dialog.type === 'create' ? 'Parent tenant' : 'Member tenant'}<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} required><option value="">Select active tenant</option>{candidates.map((row) => <option key={tenantIdOf(row)} value={tenantIdOf(row)}>{row.legalName ?? row.name}</option>)}</select></label>
+        <label>{dialog.type === 'link' ? 'Member tenant' : 'Parent tenant'}<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} required><option value="">Select active tenant</option>{candidates.map((row) => <option key={tenantIdOf(row)} value={tenantIdOf(row)}>{row.legalName ?? row.name}</option>)}</select></label>
       </>}
       {dialog.type === 'create' && <p className="tenant-muted">The parent tenant pays the bill. The group does not have its own TIN or Participant ID.</p>}
       {dialog.type === 'link' && <fieldset className="user-admin-dialog-fields"><legend>Is this member a separate legal entity?</legend>
@@ -158,7 +162,8 @@ export default function TenantGroupsPage() {
         {separate === 'no' && <p className="form-error">This is a Branch, not a group member — add it as a Branch in the tenant.</p>}
       </fieldset>}
       {dialog.type === 'unlink' && <p>Unlink {dialog.member.name} from {detail.name}?</p>}
-      {['unlink', 'billing'].includes(dialog.type) && <label>Reason<textarea name="reason" required maxLength={500} rows={3} /></label>}
+      {dialog.type === 'delete' && <p>Remove {detail.name}?</p>}
+      {(['unlink', 'billing', 'delete'].includes(dialog.type) || (dialog.type === 'edit' && selectedId !== detail.parentId)) && <label>Reason<textarea name="reason" required maxLength={500} rows={3} /></label>}
     </UserDialog>}
   </div>
 }

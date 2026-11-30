@@ -2,9 +2,9 @@
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageState } from '../../components/FoundationUI.jsx'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import { emirates, legalTypes } from './model.js'
+import { emirates } from './model.js'
 import { savePreviewTenant, tenantBase, useLocalTenants } from './localTenantState.js'
-import { companyName, companyType, tenantTypes } from './tenantDirectoryModel.js'
+import { canEditTenant } from './tenantDirectoryModel.js'
 import { isTenantPreview } from './tenantFlowData.js'
 import '../../styles/tenants.css'
 import '../../styles/tenantDirectory.css'
@@ -20,76 +20,34 @@ export default function TenantEditor() {
 export function TenantEditorDialog({ tenantId, close, saved }) {
   const rows = useLocalTenants()
   const tenant = rows.find(({ id }) => id === tenantId)
-  if (!isTenantPreview() || (!tenant || tenant.status === 'Archived' || tenant.grant?.status === 'Revoked')) {
+  if (!isTenantPreview() || !canEditTenant(tenant, true)) {
     return <PageState type="error" message="Tenant editing is unavailable for this record." />
   }
-  return <EditorForm key={tenantId} rows={rows} tenant={tenant} close={close} saved={saved} />
+  return <EditorForm key={tenantId} tenant={tenant} close={close} saved={saved} />
 }
 
-function EditorForm({ rows, tenant, close, saved }) {
+function EditorForm({ tenant, close, saved }) {
   const [error, setError] = useState('')
-  const [draft, setDraft] = useState(() => ({
-    ...tenant?.profile, type: companyType(tenant),
-    parentId: tenant.parentId ?? '', name: tenant ? companyName(tenant) : '',
-    licence: tenant?.profile?.licence ?? tenant?.licence, email: tenant?.profile?.email ?? tenant?.contactEmail ?? tenant?.email,
-    emirate: tenant?.emirate, legalId: tenant?.profile?.legalId ?? tenant?.legalId, legalType: tenant?.profile?.legalType ?? tenant?.legalType,
-    trn: tenant?.trn, tin: tenant?.tin, vatEffective: tenant?.vatEffective, groupName: tenant?.vatGroup?.name,
-    vat: tenant?.vatRegistered == null ? '' : tenant.vatRegistered ? 'yes' : 'no',
-  }))
-  const locked = tenant && ['Active', 'Suspended'].includes(tenant.status)
-  const parent = rows.find(({ id }) => id === draft.parentId)
-
-  function set(key, value) {
-    setDraft((current) => ({ ...current, [key]: value, ...(key === 'type' && value !== 'Subsidiary' ? { parentId: '' } : {}) }))
-    setError('')
-  }
-
+  const profile = tenant.profile ?? {}
   function submit(event) {
     event.preventDefault()
-    const values = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]))
+    const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()]))
     try {
-      savePreviewTenant(values, tenant?.id)
+      savePreviewTenant(values, tenant.id)
       saved('Tenant changes saved in this browser.')
     } catch (failure) { setError(failure.message) }
   }
-
-  const mark = (required) => required && <span aria-hidden="true"> *</span>
-  const field = (key, label, type = 'text', required = false, readOnly = false) => <label>{label}{mark(required)}
-    <input name={key} type={type} value={draft[key] ?? ''} onChange={(event) => set(key, event.target.value)} maxLength={254} required={required} readOnly={readOnly} />
-  </label>
-  const select = (key, label, options, required = false, disabled = false) => <label>{label}{mark(required)}
-    <select name={key} value={draft[key] ?? ''} onChange={(event) => set(key, event.target.value)} required={required} disabled={disabled}>
-      <option value="">{key === 'vat' ? 'Not Provided' : 'Select ' + label.toLowerCase()}</option>
-      {options.map((option) => {
-        const [value, name] = Array.isArray(option) ? option : [option, option]
-        return <option key={value} value={value}>{name}</option>
-      })}
-    </select>
-  </label>
-  return <UserDialog title="Edit Tenant" showClose className="tenant-editor-dialog"
-    label="Save Changes" error={error} close={close} submit={submit}>
-    <section className="tenant-editor-section"><h3>Tenant information</h3><div className="tenant-editor-grid">
-      {tenant && <label>Tenant ID<input readOnly value={tenant.id} /></label>}
-      {select('type', 'Tenant type', tenantTypes, true, Boolean(tenant))}
-      {field('name', 'Registered company name', 'text', true, locked)}
-      {field('tradeName', 'Trading name')}
-      {select('legalType', 'Legal entity type', legalTypes, !tenant, Boolean(locked))}
-      {draft.type === 'Subsidiary' && <label>Parent company<input readOnly value={parent ? companyName(parent) : 'Not linked'} /></label>}
-    </div></section>
-    <section className="tenant-editor-section"><h3>Registration information</h3><div className="tenant-editor-grid">
-      {field('legalId', 'Registration number', 'text', !tenant, locked)}{field('licence', 'Trade licence number')}
-      {field('registeredAt', 'Registration date', 'date')}{field('website', 'Website', 'url')}
-    </div></section>
-    <section className="tenant-editor-section"><h3>Contact information</h3><div className="tenant-editor-grid">
-      {field('contactName', 'Primary contact', 'text', !tenant)}{field('email', 'Business email', 'email', !tenant)}
-      {field('phone', 'Business phone', 'tel')}{field('city', 'City')}{select('emirate', 'Emirate', emirates)}
-      {field('address', 'Business address')}{field('postalCode', 'Postal code')}
-    </div></section>
-    <section className="tenant-editor-section"><h3>Tax information</h3><div className="tenant-editor-grid">
-      {field('trn', 'TRN', 'text', draft.vat === 'yes', locked)}{field('tin', 'TIN', 'text', false, locked)}
-      {select('vat', 'VAT registration status', [['yes', 'Registered'], ['no', 'Not Applicable']], false, Boolean(locked))}
-      {field('vatEffective', 'VAT effective date', 'date', false, locked)}{field('groupName', 'FTA Tax Group reference', 'text', false, locked)}
-      <label>Tax verification<input readOnly value={locked && tenant.taxVerification ? tenant.taxVerification : draft.trn || draft.tin || draft.groupName ? 'Pending Verification' : draft.vat === 'no' ? 'Not Applicable' : 'Not Provided'} /></label>
-    </div></section>
+  const fields = [
+    ['tradeName', 'Trading name'], ['licence', 'Trade licence'], ['registeredAt', 'Registration date', 'date'],
+    ['website', 'Website', 'url'], ['contactName', 'Primary contact'], ['email', 'Business email', 'email'],
+    ['phone', 'Business phone', 'tel'], ['city', 'City'], ['emirate', 'Emirate'], ['address', 'Business address'], ['postalCode', 'Postal code'],
+  ]
+  return <UserDialog title="Edit Tenant" showClose className="tenant-editor-dialog" label="Save Changes" error={error} close={close} submit={submit}>
+    <div className="tenant-editor-grid">{fields.map(([key, label, type = 'text']) => {
+      const value = profile[key] ?? (key === 'email' ? tenant.contactEmail ?? tenant.email : tenant[key]) ?? ''
+      return <label key={key}>{label}{key === 'emirate' ?
+        <select name={key} defaultValue={value}><option value="">Select emirate</option>{emirates.map((item) => <option key={item}>{item}</option>)}</select> :
+        <input name={key} type={type} defaultValue={type === 'date' ? String(value).slice(0, 10) : value} maxLength={254} />}</label>
+    })}</div>
   </UserDialog>
 }

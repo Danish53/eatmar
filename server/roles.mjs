@@ -11,9 +11,9 @@ export const modules = [
     ['roles:delete', 'Remove custom roles'], ['roles:assign_permissions', 'Configure role permissions'],
   ]],
   ['Tenants and organization', [
-    ['tenants:view', 'View the tenant directory'], ['tenants:details', 'Open tenant details'], ['tenants:onboard', 'Validate tenant onboarding'],
-    ['tenants:approve', 'Approve onboarding'], ['tenants:activate', 'Activate tenants'], ['tenants:suspend', 'Suspend tenants'],
-    ['tenants:reactivate', 'Reactivate tenants'], ['tenants:archive', 'Archive tenants'], ['tenants:update', 'Manage tenant group structure'],
+    ['tenants:view', 'View tenant management'], ['tenants:details', 'Open tenant details'], ['tenants:onboard', 'Validate tenant onboarding'],
+    ['tenants:approve', 'Approve tenants'], ['tenants:activate', 'Activate tenants'], ['tenants:suspend', 'Suspend tenants'],
+    ['tenants:reactivate', 'Reactivate tenants'], ['tenants:archive', 'Archive tenants'], ['tenants:update', 'Edit tenants'],
     ['organization:manage', 'Edit organization profiles'], ['tax:request', 'Request tax identity changes'],
     ['tax:approve', 'Review tax identity changes'],
   ]],
@@ -76,7 +76,7 @@ const custom = new Map()
 
 export function rolesFor(scope) {
   return [
-    ...Object.entries(scope ? tenant : platform).map(([name, permissions]) => ({ id: name, name, permissions: [...permissions], standard: true })),
+    ...Object.entries(scope ? tenant : platform).map(([name, permissions]) => ({ id: name, name, permissions: [...permissions], standard: true, status: 'Active' })),
     ...(custom.get(scope) ?? []),
   ]
 }
@@ -112,6 +112,11 @@ export function userManagementActor(actor, scope) {
   return { ...actor, [managedUserScope]: scope }
 }
 
+function activePermissions(scope, id) {
+  const role = getRole(scope, id)
+  return role?.status !== 'Inactive' ? role?.permissions ?? [] : []
+}
+
 export function permissionsFor(account, scope, unitId = null) {
   if (scope && account[managedUserScope] === scope) {
     return new Set([...tenantCodes, 'security:view'])
@@ -124,7 +129,7 @@ export function permissionsFor(account, scope, unitId = null) {
   }
   const primary = getRole(scope, account.roleId ?? account.role)?.id
   const permissions = grants(account).flatMap(({ roleId, unitId: boundUnit }) =>
-    !boundUnit || boundUnit === unitId ? getRole(scope, roleId)?.permissions ?? [] : [],
+    !boundUnit || boundUnit === unitId ? activePermissions(scope, roleId) : [],
   )
   return new Set(scope ? permissions : permissions.filter((code) => allowsPlatformAction(primary, code)))
 }
@@ -157,12 +162,27 @@ export function saveRole(actor, scope, id, data) {
   if (rolesFor(scope).some((other) => other.id !== id && other.name.toLowerCase() === name.toLowerCase())) throw new Error('A role with this name already exists.')
   const description = data.description ?? role?.description ?? ''
   if (typeof description !== 'string' || description.length > 500) throw new Error('Enter a description of up to 500 characters.')
-  const next = { id: id ?? randomUUID(), name, description: description.trim(), createdAt: role?.createdAt ?? new Date().toISOString(), permissions: [...new Set(data.permissions)], standard: false }
+  const next = { id: id ?? randomUUID(), name, description: description.trim(), createdAt: role?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(), status: role?.status ?? 'Active', permissions: [...new Set(data.permissions)], standard: false }
   if (role) assertAssignable(actor, scope, role)
   assertAssignable(actor, scope, next)
+  if (role && role.name === next.name && (role.description ?? '') === next.description &&
+    role.permissions.length === next.permissions.length && role.permissions.every(code => next.permissions.includes(code))) return role
   const existing = custom.get(scope) ?? []
   custom.set(scope, id ? existing.map((other) => other.id === id ? next : other) : [...existing, next])
   return next
+}
+
+export function changeRoleState(actor, scope, id, action) {
+  requirePermission(actor, scope, action === 'delete' ? 'roles:delete' : 'roles:update')
+  const role = getRole(scope, id)
+  if (!role || role.standard) throw forbidden('System roles cannot be changed.')
+  assertAssignable(actor, scope, role)
+  const existing = custom.get(scope) ?? []
+  const status = action === 'activate' ? 'Active' : 'Inactive'
+  if (action !== 'delete' && role.status === status) return role
+  const next = { ...role, status, updatedAt: new Date().toISOString() }
+  custom.set(scope, action === 'delete' ? existing.filter(item => item.id !== id) : existing.map(item => item.id === id ? next : item))
+  return action === 'delete' ? null : next
 }
 
 export function catalog(scope) {

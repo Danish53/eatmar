@@ -1,6 +1,8 @@
 ﻿import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Mail, Search } from 'lucide-react'
+import { Eye, Mail, Search } from 'lucide-react'
+import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
+import { managedStatusTargets } from '../features/tenants/tenantDirectoryModel.js'
 import PreviewTenantDirectory from '../features/tenants/PreviewTenantDirectory.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import '../styles/tenantDirectory.css'
@@ -8,7 +10,7 @@ import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
 import { readManagedAccount } from '../features/users/api.js'
 import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
-import { emirates, formatTenantDate, plans, steps, tenantPageSizes } from '../features/tenants/model.js'
+import { emirates, formatTenantDate, steps, tenantPageSizes } from '../features/tenants/model.js'
 import { tenantBase, tenantStatuses, useLocalTenants } from '../features/tenants/localTenantState.js'
 import { isTenantPreview, resourceRows, sourceLabel, tenantAction, tenantDisplayStatus, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
 import '../styles/tenants.css'
@@ -20,7 +22,7 @@ const fields = [
   ['name', 'Company Name'], ['trn', 'TRN'], ['tin', 'TIN'], ['participant', 'Participant ID'], ['emirate', 'Emirate'], ['status', 'Status'],
   ['source', 'Source'], ['grant', 'Grant Status'], ['plan', 'Plan'], ['invoices', 'Invoices This Month'], ['joined', 'Joined Date'],
 ]
-const filters = [['status', 'Status', tenantStatuses], ['emirate', 'Emirate', emirates], ['plan', 'Plan', plans], ['stage', 'Onboarding Stage', [...steps, 'Pending Approval', 'Complete']]]
+const filters = [['status', 'Status', tenantStatuses], ['emirate', 'Emirate', emirates], ['plan', 'Plan', ['Starter', 'Group', 'Trial']], ['stage', 'Onboarding Stage', [...steps, 'Pending Approval', 'Complete']]]
 const isUuid = (id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
 
 export default function TenantsPage() {
@@ -37,6 +39,7 @@ function ManagedTenantDirectory() {
   const local = useLocalTenants()
   const preview = isTenantPreview()
   const account = readManagedAccount()
+  const targetsFor = (row) => managedStatusTargets(tenantDisplayStatus(row), (permission) => account?.permissions?.includes(permission))
   const canInvite = preview || account?.permissions?.includes('tenants:onboard')
   const search = params.get('search') ?? params.get('q') ?? ''
   const page = Math.max(1, Math.floor(Number(params.get('page')) || 1))
@@ -83,8 +86,8 @@ function ManagedTenantDirectory() {
 
   const columns = fields.map(([id, label]) => ({
     id, label, render: (row) => {
-      const values = { participant: row.participantId ?? row.participant, source: sourceLabel(row.source), invoices: row.invoicesThisMonth ?? row.invoices }
-      if (id === 'status') return <TenantPill value={tenantDisplayStatus(row)} />
+      const values = { participant: row.participantId ?? row.participant, source: sourceLabel(row.source), plan: row.subscription?.status === 'Trial' ? 'Trial' : row.subscription?.plan?.name ?? row.subscription?.planName ?? row.plan, invoices: row.invoicesThisMonth ?? row.invoices }
+      if (id === 'status') return <TenantStatusControl row={row} targets={targetsFor(row)} select={(initialStatus) => setDialog({ type: 'status', row, initialStatus })} />
       if (id === 'grant') return <TenantPill value={row.grant?.status ?? row.grantStatus} />
       if (id === 'joined') return formatTenantDate(row.joinedAt ?? row.joined)
       if (id !== 'name') return values[id] ?? row[id] ?? '—'
@@ -92,15 +95,15 @@ function ManagedTenantDirectory() {
       const pending = !['Archived', 'Disconnected'].includes(tenantDisplayStatus(row)) && (['Invited', 'Pending'].includes(row.status) || ['Invited', 'Pending'].includes(row.invitationStatus ?? row.inviteStatus))
       return <div className="super-tenant-row-name"><strong>{row.legalName ?? row.name}</strong>
         {(row.parentName ?? row.parentCompanyName) && <small>Subsidiary of {row.parentName ?? row.parentCompanyName}</small>}
-        {isUuid(row.tenantId) && <div className="tenant-actions">
-          <Link to={route} state={{ listUrl }}>View Details</Link>
+        {isUuid(row.tenantId) && row.status === 'Invited' && <div className="tenant-actions">
           {canInvite && pending && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'resend', row }) }}>Resend Invite</button>}
           {canInvite && row.status === 'Invited' && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'revoke-invite', row }) }}>Revoke Invite</button>}
-          <Link to={route + '?tab=invoices'} state={{ listUrl }}>View Invoices</Link><Link to={route + '?tab=audit'} state={{ listUrl }}>View Audit Log</Link>
         </div>}
       </div>
     },
   }))
+  columns.push({ id: 'actions', label: 'Actions', className: 'tenant-sticky-actions', render: (row) => isUuid(row.tenantId) &&
+    <Link className="tenant-row-action" to={tenantBase + '/' + encodeURIComponent(row.tenantId)} state={{ listUrl }} title="View" aria-label="View"><Eye size={15} aria-hidden="true" /></Link> })
 
   return <div className="tenants-view tenant-directory super-tenants">
     <header className="page-heading"><div><h1>Tenant Management</h1></div>
@@ -120,6 +123,7 @@ function ManagedTenantDirectory() {
         <div className="tenant-page-controls"><button type="button" disabled={loading || Boolean(error) || current <= 1} onClick={() => change('page', current - 1)}>Previous</button><button type="button" disabled={loading || Boolean(error) || current >= pages} onClick={() => change('page', current + 1)}>Next</button></div>
       </footer>
     </section>
+    {dialog?.type === 'status' && <TenantStatusConfirm row={dialog.row} targets={targetsFor(dialog.row)} initialStatus={dialog.initialStatus} actor={account?.name} close={() => setDialog(null)} saved={complete} />}
     {dialog?.type === 'invite' && <TenantInviteDialog close={() => setDialog(null)} saved={complete} />}
     {['resend', 'revoke-invite'].includes(dialog?.type) && <UserDialog title={dialog.type === 'resend' ? 'Resend Invite' : 'Revoke Invite'} label="Confirm" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       <p>{dialog.row.legalName ?? dialog.row.name}</p>

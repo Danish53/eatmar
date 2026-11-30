@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { UserDialog } from '../users/UserAdminControls.jsx'
 import { cycles, endDate, features, label, limits, models, money, monthlyRate, record } from './commercialModel.js'
 
@@ -13,6 +13,7 @@ export default function CommercialDialog({ action, row, data, entities, close, s
   const currentRate=monthlyRate(row,record(data.plans,row?.planId))
   const proposedRate=monthlyRate(null,plan)
   const editingPlan=['Create plan','Edit plan'].includes(action)
+  const planFeatures = features.filter(feature => feature !== 'Advanced reporting' || row?.features?.includes(feature))
   const editingAccount=['Create billing account','Edit billing account'].includes(action)
   const creatingSubscription=action==='Create subscription'
   const renewalAction=['Extend trial','Renew subscription'].includes(action)
@@ -32,22 +33,23 @@ export default function CommercialDialog({ action, row, data, entities, close, s
     try {save(action,row?.id,values)} catch(failure) {setError(failure.message)}
   }
 
-  return <UserDialog title={action} showClose className="billing-dialog" close={close} error={error} submit={submit} label={action.startsWith('Create')?'Create':'Save change'}>
+  return <UserDialog title={action} showClose className={editingPlan?'tenant-invite-dialog billing-plan-dialog':'billing-dialog'} close={close} error={error} submit={submit} label={action.startsWith('Create')?'Create':'Save change'}>
     {row&&<strong>{row.name ?? row.id}{row.status?' · '+row.status:''}</strong>}
     {editingPlan&&<>
-      <div className="billing-form-grid">
+      <div className="billing-form-grid billing-plan-grid">
         {input('name','Plan name',row?.name,{required:true})}{input('code','Plan code',row?.code,{required:true})}
         {select('cycle','Billing cycle',cycles,row?.cycle ?? 'Monthly')}{input('price','Price (AED)',row?.price,{type:'number',min:0,step:.01,required:true})}
         {limits.map(([key,title])=>input(key,title,row?.[key],{type:'number',min:0,step:key==='storage'?.01:1,required:true}))}
         {input('support','Support tier',row?.support,{required:true})}
       </div>
-      <fieldset className="billing-checks"><legend>Included features</legend>{features.map(feature=><label className="billing-check" key={feature}><input name="features" type="checkbox" value={feature} defaultChecked={row?.features?.includes(feature)} />{feature}</label>)}</fieldset>
+      <fieldset className="billing-checks billing-plan-features"><legend>Included features</legend>{planFeatures.map(feature=><label className="billing-check" key={feature}><input name="features" type="checkbox" value={feature} defaultChecked={row?.features?.includes(feature)} />{feature}</label>)}</fieldset>
       <label>Restrictions<textarea name="restrictions" rows={2} maxLength={500} defaultValue={row?.restrictions} /></label>
     </>}
     {editingAccount&&<>
       <div className="billing-form-grid">
         {input('name','Billing account name',row?.name,{required:true})}{input('payerName','Subscription payer name',row?.payerName,{required:true})}
         {input('payerRef','Payer reference',row?.payerRef,{required:true})}{input('agreement','Commercial agreement',row?.agreement,{required:true})}
+        {input('signedAt','Agreement date',row?.signedAt,{type:'date',required:true})}
         <label>Tenant / customer group<select name="tenantId" required value={tenantId} onChange={event=>setTenantId(event.target.value)}><option value="">Select a tenant</option>{entities.map(entity=><option key={entity.id} value={entity.id}>{label(entity)}</option>)}</select></label>
         <label>Billing model<select name="model" value={billingModel} onChange={event=>setBillingModel(event.target.value)}>{models.map(model=><option key={model}>{model}</option>)}</select></label>
         {select('status','Billing status',['Active','Inactive'],row?.status ?? 'Active')}
@@ -65,6 +67,7 @@ export default function CommercialDialog({ action, row, data, entities, close, s
         {select('status','Subscription status',['Trial','Active'],'Trial')}
       </>}
     </div>}
+    {action === 'Change plan' && <p className="tenant-muted">Effective on next billing date {row.renewal}.</p>}
     {action==='Change plan' && plan && plan.id!==row.planId && <p className="tenant-muted">{proposedRate>currentRate?'Upgrade':proposedRate<currentRate?'Downgrade':'Plan change'} ? {money(currentRate)} to {money(proposedRate)} per month equivalent.</p>}
     {renewalAction&&<>{input('renewal','New renewal date',action==='Renew subscription'&&row?.renewal?endDate(row.renewal,row.cycle ?? plan?.cycle):'',{type:'date',required:true})}<p className="tenant-muted">Current renewal {row.renewal}</p></>}
     {['Suspend subscription','Cancel subscription','Deactivate plan'].includes(action)&&<p className="status-warning">Confirm this status change for {row.name ?? row.id}.</p>}

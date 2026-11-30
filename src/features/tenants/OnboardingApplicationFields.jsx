@@ -1,10 +1,10 @@
 ﻿import { useState } from 'react'
 import { documentTypes, fileLimit } from './onboardingApplicationModel.js'
-import { emirates, legalTypes } from './model.js'
+import { emirates, legalTypes, participantId } from './model.js'
 
 export const companyFields = [['name','Registered legal name',true], ['tradeName','Trading name'], ['legalType','Legal entity type',true,legalTypes], ['legalId','Registration number',true], ['licence','Trade licence number'], ['registeredAt','Registration date',false,'date'], ['website','Website',false,'url'], ['address','Business address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['postalCode','Postal code']]
 export const taxFields = [['vat','VAT registration',true,['Registered','Not Registered','Pending Registration','Not Applicable']], ['trn','TRN'], ['tin','TIN'], ['vatEffective','VAT effective date',false,'date'], ['groupName','FTA Tax Group reference']]
-export const networkFields = [['readiness','Registration status',true,['Not Registered','Registration Required','Pending','Configured']], ['participant','Existing Participant ID'], ['scheme','Participant scheme'], ['provider','ASP / Access Point'], ['integration','Preferred integration'], ['erp','ERP']]
+export const networkFields = [['readiness','Registration status',true,['Not Registered','Registration Required','Pending','Configured']], ['scheme','Participant scheme'], ['provider','ASP / Access Point'], ['integration','Preferred integration'], ['erp','ERP']]
 export const adminFields = [['name','Full name',true], ['email','Business email',true,'email'], ['phone','Contact number',true,'tel'], ['designation','Designation']]
 const branchFields = [['name','Branch name',true], ['code','Branch code'], ['address','Address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['contact','Contact person'], ['email','Contact email',false,'email'], ['phone','Contact phone',false,'tel']]
 export const schema = { company: companyFields, tax: taxFields, network: networkFields, admin: adminFields }
@@ -54,6 +54,7 @@ export default function OnboardingApplicationFields({ section, draft, update, te
     {section === 'company' && <>
       <label>Tenant type<select value={companyType} disabled={Boolean(tenant.type)} onChange={(event) => update(section,{...value,type:event.target.value,parentId:''})}><option>Parent Company</option><option>Subsidiary</option></select></label>
     </>}
+    {section === 'network' && <label>Participant ID<input readOnly value={/^\d{10}$/.test(draft.tax?.tin ?? '') ? participantId(draft.tax.tin) : ''} /></label>}
     <Fields fields={schema[section]} value={value} update={set} />
   </div>
 }

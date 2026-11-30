@@ -1,4 +1,4 @@
-import { staticPreview } from '../../app/previewMode.js'
+﻿import { staticPreview } from '../../app/previewMode.js'
 
 export const onboardingDraftKey = 'asp-tenant-onboarding-draft:'
 const tokenKey = 'asp-user-management-token'
@@ -18,7 +18,7 @@ async function request(path, data, token, signal) {
   })
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('User management API is unavailable.')
   const result = await response.json()
-  if (!response.ok) throw Object.assign(new Error(result.error ?? 'The request failed.'), { status: response.status, serverInstance: result.serverInstance, code: result.code })
+  if (!response.ok) throw Object.assign(new Error(result.error ?? 'The request failed.'), { status: response.status, serverInstance: result.serverInstance, code: result.code, existingUser: result.existingUser })
   return result
 }
 

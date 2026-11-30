@@ -2,7 +2,9 @@
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { canOpen, currentNavigation, navigationItems, routePath } from './navigation.js'
 import UserManagementPage from '../pages/UserManagementPage.jsx'
-import { billingModules } from '../features/billing/commercialModel.js'
+import { readCommercial } from '../features/billing/commercialPreview.js'
+import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
+import { billingModules, billingUrl, legacyBilling } from '../features/billing/commercialModel.js'
 import { peppolModules } from '../features/peppol/operationsModel.js'
 import FoundationPage from '../pages/FoundationPage.jsx'
 
@@ -17,6 +19,10 @@ const TenantEditor = lazy(() => import('../features/tenants/TenantEditor.jsx'))
 const TenantDetailPage = lazy(() => import('../pages/TenantDetailPage.jsx'))
 const InvoiceManagementPage = lazy(() => import('../pages/InvoiceManagementPage.jsx'))
 const MasterDataPage = lazy(() => import('../pages/MasterDataPage.jsx'))
+const FtaReportingPage = lazy(() => import('../pages/FtaReportingPage.jsx'))
+const IntegrationsPage = lazy(() => import('../pages/IntegrationsPage.jsx'))
+const SettingsPage = lazy(() => import('../pages/SettingsPage.jsx'))
+const AuditLogsPage = lazy(() => import('../pages/AuditLogsPage.jsx'))
 const RolesPage = lazy(() => import('../pages/RolesPage.jsx'))
 const UserDetailPage = lazy(() => import('../pages/UserDetailPage.jsx'))
 const OperationsPage = lazy(() => import('../pages/OperationsPage.jsx'))
@@ -38,6 +44,19 @@ const peppolRoutes = peppolModules.flatMap(([module]) => {
   return module==='peppol-operations' ? [[base,element]] : [[base,element],[base+'/:recordId',element]]
 })
 
+function LegacyBilling({ module }) {
+  const { recordId } = useParams()
+  const { search } = useLocation()
+  const params = new URLSearchParams(search)
+  let id = recordId
+  if (module === 'billing-accounts') {
+    const subscriptions = recordId && isTenantPreview() ? readCommercial().subscriptions.filter(row => row.accountId === recordId) : []
+    id = (subscriptions.find(row => row.status !== 'Cancelled') ?? subscriptions[0])?.id
+    if (id) params.set('tab', 'Billing Account')
+  }
+  return <Navigate to={billingUrl(module, id, params)} replace />
+}
+
 const billingRoutes = billingModules.flatMap(([module]) => {
   const path = '/operations/' + module
   const element = <BillingCommercialPage key={module} module={module} />
@@ -45,6 +64,11 @@ const billingRoutes = billingModules.flatMap(([module]) => {
 })
 export const workspaceRoutes = [
   ...billingRoutes,
+  ...Object.keys(legacyBilling).flatMap(module => {
+    const path = '/operations/' + module
+    const element = <LegacyBilling module={module} />
+    return [[path, element], [path + '/:recordId', element]]
+  }),
   ...peppolRoutes,
   ...phase4Routes,
   ['/operations/peppol-smp', <Navigate to="/operations/participants" replace />],
@@ -53,6 +77,11 @@ export const workspaceRoutes = [
   ["/operations/invoices", <InvoiceManagementPage />],
   ["/operations/invoices/:invoiceRecordId", <InvoiceManagementPage />],
   ["/operations/master-data", <MasterDataPage />],
+  ["/operations/fta-reporting", <FtaReportingPage />],
+  ["/operations/integrations", <IntegrationsPage />],
+  ["/operations/integrations/:connectorId", <IntegrationsPage />],
+  ["/operations/settings", <SettingsPage />],
+  ["/operations/audit-logs", <AuditLogsPage />],
   ["/operations/roles", <RolesPage />],
   ["/operations/users", <UserManagementPage />],
   ["/operations/users/:userId", <UserDetailPage />],
@@ -73,5 +102,6 @@ export const workspaceRoutes = [
 export function WorkspaceAccess({ account }) {
   const { pathname, search } = useLocation()
   const item = currentNavigation(pathname, search)
+  if (['audit-logs', 'settings', 'fta-reporting'].includes(item?.id)) return <Outlet />
   return item && !canOpen(item, account) ? <FoundationPage denied account={account} /> : <Outlet />
 }

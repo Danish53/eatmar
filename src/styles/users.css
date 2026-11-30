@@ -1,4 +1,25 @@
-﻿.user-invite-dialog { width: min(470px, calc(100% - 24px)); }
+﻿.user-permissions-layout, .user-permissions-card {
+  display: grid;
+  gap: var(--tenant-section-gap, 12px);
+  min-width: 0;
+}
+.user-permissions-card h3 { margin: 0; color: var(--primary); }
+.user-permission-module { border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.user-permission-module summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--primary);
+  background: var(--surface-subtle);
+  cursor: pointer;
+}
+.user-permission-module summary::-webkit-details-marker { display: none; }
+.user-permission-module[open] summary svg { transform: rotate(180deg); }
+.user-permission-module td p { margin: 4px 0 0; }
+
+.user-invite-dialog { width: min(470px, calc(100% - 24px)); }
 .user-invite-dialog .invite-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .user-invite-dialog .user-admin-dialog-fields > p { margin: 0; }
 .user-directory-table .user-admin-identity small { overflow: hidden; text-overflow: ellipsis; }

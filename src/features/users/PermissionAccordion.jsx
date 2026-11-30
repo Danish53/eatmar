@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+﻿import { useEffect, useId, useRef, useState } from 'react'
 import { Building2, ChevronDown, ClipboardList, FileText, LayoutDashboard, Network, Plug, Receipt, Search, Settings, ShieldCheck, ShoppingBag, Truck, Users, Wallet } from 'lucide-react'
 import { allPermissions, permissionGroups } from './rolePreviewData.js'
 
@@ -20,7 +20,12 @@ const modules = {
 
 const labels = {
   'dashboard:view': 'View dashboard',
-  'tenants:change-status': 'Change tenant status',
+  'tenants:change-status': 'Suspend tenants',
+  'tenants:view': 'View tenant management',
+  'tenants:approve': 'Approve tenants',
+  'tenants:edit': 'Edit tenants',
+  'tenants:update': 'Edit tenants',
+  'tenants:suspend': 'Suspend tenants',
   'invoices:view-received': 'View received invoices',
   'invoices:send': 'Send invoices',
   'invoices:cancel': 'Cancel invoices',
@@ -36,7 +41,7 @@ const notes = {
   'audit:export': 'Download audit records for review.',
 }
 
-function permissionLabel(code, moduleName) {
+export function permissionLabel(code, moduleName) {
   const action = code.split(':')[1]
   return labels[code] ?? action[0].toUpperCase() + action.slice(1) + ' ' + moduleName.toLowerCase()
 }
@@ -47,7 +52,7 @@ function PermissionModule({ group, visible, selected, onChange, initiallyOpen })
   const box = useRef(null)
   const count = group.codes.filter((code) => selected.includes(code)).length
   const total = group.codes.length
-  const [Icon, description] = modules[group.name]
+  const [Icon, description] = modules[group.name] ?? [ShieldCheck, '']
   useEffect(() => {
     if (box.current) box.current.indeterminate = count > 0 && count < total
   }, [count, total])
@@ -68,10 +73,10 @@ function PermissionModule({ group, visible, selected, onChange, initiallyOpen })
       <div className="permission-module-clip">
         <div className="permission-module-options">
           {visible.map((code) => {
-            const text = <span className="permission-option-text"><strong>{permissionLabel(code, group.name)}</strong>{notes[code] && <small>{notes[code]}</small>}</span>
+            const text = <span className="permission-option-text"><strong>{group.labels?.[code] ?? permissionLabel(code, group.name)}</strong>{notes[code] && <small>{notes[code]}</small>}</span>
             return onChange ? <label key={code} className="permission-option">
               {text}<input type="checkbox" checked={selected.includes(code)} onChange={(event) => onChange([code], event.target.checked)} />
-            </label> : <div key={code} className="permission-option">{text}<ShieldCheck size={15} aria-label="Granted" /></div>
+            </label> : <div key={code} className="permission-option">{text}<input type="checkbox" checked={selected.includes(code)} disabled aria-label={group.labels?.[code] ?? permissionLabel(code, group.name)} /></div>
           })}
         </div>
       </div>
@@ -79,26 +84,27 @@ function PermissionModule({ group, visible, selected, onChange, initiallyOpen })
   </section>
 }
 
-export default function PermissionAccordion({ selected, onChange }) {
+export default function PermissionAccordion({ selected, onChange, catalog }) {
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const chosen = new Set(selected)
-  const groups = permissionGroups.map((group) => ({
+  const available = catalog ? catalog.map(({ name, items }) => ({ name, codes: items.map(([code]) => code), labels: Object.fromEntries(items) })) : permissionGroups
+  const codes = catalog ? available.flatMap(({ codes }) => codes) : allPermissions
+  const groups = available.map((group) => ({
     group,
-    visible: group.codes.filter((code) => (onChange || chosen.has(code)) &&
-      (!search || [group.name, code, permissionLabel(code, group.name), notes[code]].some((value) => value?.toLowerCase().includes(search)))),
+    visible: group.codes.filter((code) => (!search || [group.name, code, group.labels?.[code] ?? permissionLabel(code, group.name), notes[code]].some((value) => value?.toLowerCase().includes(search)))),
   })).filter(({ visible }) => visible.length)
-  const selectedCount = allPermissions.filter((code) => chosen.has(code)).length
+  const selectedCount = codes.filter((code) => chosen.has(code)).length
 
   return <div className="permission-accordion">
     <div className="permission-toolbar">
       <label className="preview-role-search permission-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search permissions" placeholder="Search permissions or modules" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       {onChange && <div className="tenant-actions">
-        <button type="button" className="tenant-secondary" disabled={selectedCount === allPermissions.length} onClick={() => onChange(allPermissions, true)}>Select All</button>
-        <button type="button" className="tenant-secondary" disabled={selectedCount === 0} onClick={() => onChange(allPermissions, false)}>Deselect All</button>
+        <button type="button" className="tenant-secondary" disabled={selectedCount === codes.length} onClick={() => onChange(codes, true)}>Select All</button>
+        <button type="button" className="tenant-secondary" disabled={selectedCount === 0} onClick={() => onChange(codes, false)}>Deselect All</button>
       </div>}
     </div>
-    <p className="permission-selection-count" aria-live="polite"><strong>{selectedCount} of {allPermissions.length}</strong> permissions selected</p>
+    <p className="permission-selection-count" aria-live="polite"><strong>{selectedCount} of {codes.length}</strong> permissions selected</p>
     {!groups.length && <p className="tenant-muted">{search ? 'No permissions match your search.' : 'This role has no permissions.'}</p>}
     {groups.map(({ group, visible }) => <PermissionModule key={group.name + ':' + search} group={group} visible={visible} selected={selected} onChange={onChange} initiallyOpen={Boolean(search)} />)}
   </div>

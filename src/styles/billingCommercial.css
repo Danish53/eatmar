@@ -1,28 +1,11 @@
-.billing-workspace { display: grid; gap: 12px; min-width: 0; }
-.billing-workspace .page-heading { margin: 0; align-items: center; }
-.billing-workspace .tenant-back { justify-self: start; margin: 0; }
-.billing-preview, .billing-usage-hint { font-size: .75rem; color: var(--muted); }
+﻿.billing-preview, .billing-usage-hint { font-size: .75rem; color: var(--muted); }
 .billing-usage-hint { margin-bottom: 8px; }
-.billing-panel { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; }
+.billing-panel { display: grid; gap: 10px; min-width: 0; }
 .billing-panel h2 { font-size: .9375rem; color: var(--primary); }
 .billing-table :is(th,td) { white-space: nowrap; }
+.billing-plan-price { color: var(--primary); font-weight: 650; font-variant-numeric: tabular-nums; }
+.tenant-directory .billing-filter-row .tenant-search { display: flex; align-items: center; width: 100%; }
 .billing-workspace .table-scroll { max-width: 100%; scrollbar-width: thin; }
-.billing-filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,138px),1fr)); align-items: end; margin-bottom: 12px; }
-.billing-filters label { display: grid; gap: 4px; color: var(--muted); font-size: .8125rem; }
-.billing-filters :is(input,select) { width: 100%; min-width: 0; min-height: 34px; padding: 5px 7px; border: 1px solid var(--field-border); border-radius: 6px; background: white; color: var(--text); }
-.billing-kpis.phase-tenant-kpis { grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); }
-.billing-kpis dd { font-size: 18px; font-variant-numeric: tabular-nums; }
-.billing-status { display: inline-flex; padding: 2px 6px; border-radius: 5px; color: var(--muted); background: var(--surface-subtle); font-size: .75rem; font-weight: 650; }
-.billing-status.good { background: #e4f5ed; color: #176747; }
-.billing-status.warn { background: #fff4de; color: #745216; }
-.billing-status.bad { background: #ffedf0; color: #a22038; }
-.billing-overview-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr)); gap: 9px; }
-.billing-trend { display: grid; gap: 7px; }
-.billing-trend li { display: grid; grid-template-columns: 95px minmax(0,1fr) auto; align-items: center; gap: 7px; font-size: .75rem; }
-.billing-trend progress { width: 100%; accent-color: var(--primary); }
-.billing-tabs { padding: 7px 9px; }
-.billing-tabs button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); padding: 6px 9px; font-size: .8125rem; }
-.billing-tabs button[aria-pressed=true] { border-color: var(--field-border); color: var(--primary); background: var(--surface-accent); font-weight: 650; }
 .billing-detail-content { display: grid; min-width: 0; gap: 10px; }
 .billing-detail-content h2 { margin: 0; }
 .billing-facts dd { overflow-wrap: anywhere; }
@@ -30,7 +13,21 @@
 .tenant-status-dialog.billing-dialog { width: 760px; max-width: calc(100vw - 24px); }
 .billing-form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 8px 10px; }
 .billing-checks { display: flex; flex-wrap: wrap; gap: 7px 14px; border: 1px solid var(--border); border-radius: 6px; padding: 7px; }
-.tenant-form .billing-check { display: flex; align-items: center; gap: 5px; }
+.tenant-form .billing-check { display: flex; align-items: center; gap: 6px; }
+.tenant-status-dialog.billing-plan-dialog { width: 690px; }
+.billing-plan-grid, .billing-plan-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.billing-plan-features { min-width: 0; background: var(--surface-subtle); }
+.billing-plan-features legend { color: var(--primary); font-size: .8125rem; font-weight: 650; }
+.billing-plan-features input { accent-color: var(--primary); flex: none; }
+@media (max-width: 680px) {
+  .billing-plan-grid, .billing-plan-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .billing-plan-grid, .billing-plan-features { grid-template-columns: minmax(0, 1fr); }
+}
 @media print {
   body:has(.billing-print) :is(.sidebar,.topbar,.billing-workspace > :not(.billing-print),.billing-tabs) { display: none; }
   body:has(.billing-print) .admin-shell { display: block; }

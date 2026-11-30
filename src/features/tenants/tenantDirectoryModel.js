@@ -1,6 +1,7 @@
-export const tenantTypes = ['Parent Company', 'Subsidiary']
+﻿export const tenantTypes = ['Parent Company', 'Subsidiary']
+export const canEditTenant = (row, permitted) => Boolean(permitted && row && !['Archived', 'Invited'].includes(row.status) && (row.grant?.status ?? row.grantStatus) !== 'Revoked')
 export const pendingStatuses = ['Invited', 'In Onboarding', 'Pending Approval']
-const transitions = { Active: ['Suspended', 'Archived'], Suspended: ['Active', 'Archived'], 'Pending Approval': ['Active', 'Archived'], 'In Onboarding': ['Archived'], Invited: ['Archived'] }
+const transitions = { Active: ['Suspended', 'Archived'], Suspended: ['Active', 'Archived'], 'Pending Approval': ['Active', 'Suspended', 'Archived'], 'In Onboarding': ['Archived'], Invited: [] }
 
 const statusPermission = { Suspended:'tenants:suspend', Archived:'tenants:archive', Active:'tenants:reactivate' }
 export const managedStatusTargets = (status,can) => (transitions[status] ?? []).filter(target=>target==='Active' && status==='Pending Approval' ? can('tenants:approve') && can('tenants:activate') : can(statusPermission[target]))

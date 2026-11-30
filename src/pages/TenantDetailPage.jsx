@@ -1,8 +1,13 @@
-﻿import { useState } from 'react'
-import { ArrowLeft, Lock } from 'lucide-react'
+﻿import UserDirectory from '../features/users/UserDirectory.jsx'
+import { useState } from 'react'
+import { ArrowLeft, Lock, Pencil } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import AuditTable from '../features/users/AuditTable.jsx'
+import { auditDenied, normalizeAudit } from '../features/users/auditModel.js'
 import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
+import { userScope } from '../features/users/UserAdminControls.jsx'
+import { useUserData } from '../features/users/useUserData.js'
 import { readManagedAccount } from '../features/users/api.js'
 import { emirates, formatTenantDate } from '../features/tenants/model.js'
 import { tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
@@ -11,10 +16,16 @@ import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import { TenantEditorDialog } from '../features/tenants/TenantEditor.jsx'
 import PreviewTenantPanels from '../features/tenants/PreviewTenantPanels.jsx'
-import { TenantStatusConfirm } from '../features/tenants/TenantStatusControl.jsx'
-import { invoiceDetailsPath, invoiceId } from '../features/invoices/invoiceMonitoring.js'
+import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
+import FreeQuotaCard from '../features/billing/FreeQuotaCard.jsx'
+import { billingMonth } from '../features/billing/commercialFixtures.js'
+import { readCommercial } from '../features/billing/commercialPreview.js'
+import { billingUrl, freeQuota, money, tenantCommercial, usageRows } from '../features/billing/commercialModel.js'
+import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
+import { tddEvidence, tddHelp } from '../features/invoices/ftaModel.js'
+import { ftaIncomplete, normalizeInvoice, invoiceDetailsPath, invoiceId } from '../features/invoices/invoiceMonitoring.js'
 import { approved as hasApprovedApplication } from '../features/tenants/readinessModel.js'
-import { companyName, companyType, managedStatusTargets, previewTargets } from '../features/tenants/tenantDirectoryModel.js'
+import { canEditTenant, companyName, companyType, managedStatusTargets, previewTargets } from '../features/tenants/tenantDirectoryModel.js'
 import '../styles/tenants.css'
 import '../styles/superAdminTenants.css'
 import '../styles/tenantDirectory.css'
@@ -23,8 +34,8 @@ const tabs = [['overview', 'Overview'], ['organization', 'Organization Profile']
 const aliases = { company: 'organization', structure: 'organization', locations: 'organization', branches: 'organization', documents: 'organization', 'legal-tax': 'tax', grant: 'tax', peppol: 'tax', activity: 'audit' }
 const day = 86400000
 const withKey = (row, index) => ({ ...row, id: row.id ?? row.uuid ?? index })
-const reasons = new Set(['status', 'grant', 'retry'])
-const titles = { status: 'Change Status', grant: 'Revoke Grant', branch: 'Add Branch', invite: 'Invite User', retry: 'Retry FTA report only', resend: 'Resend Invite' }
+const reasons = new Set(['status', 'grant'])
+const titles = { status: 'Change Status', grant: 'Revoke Grant', branch: 'Add Branch', resend: 'Resend Invite' }
 const contacts = ['Billing', 'Technical', 'Compliance']
 
 function LockedField({ label, value, hint }) {
@@ -48,6 +59,7 @@ function TenantDetail({ tenantId }) {
   const preview = isTenantPreview()
   const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(tenantId)
   const local = useLocalTenants()
+  const reportingRetries = useReportingRetries()
   const response = useTenantResource(!preview && validId ? tenantApi(tenantId) : null, revision)
   const tenant = preview ? local.find(({ id }) => id === tenantId) : response.data?.tenant ?? response.data
   const account = readManagedAccount()
@@ -61,11 +73,13 @@ function TenantDetail({ tenantId }) {
   const selected = aliases[requested] ?? requested
   const tab = tabs.find(([id]) => id === selected) ?? tabs[0]
   const back = state?.listUrl ?? tenantBase
+  const tenantAudit = useUserData(tenant && tab[0] === 'audit' && can('audit:view') ? 'audit-logs/tenant' + userScope(tenantId) : null, revision)
+  const tenantUsers = useUserData(tenant && tab[0] === 'overview' && can('users:view') ? 'users' + userScope(tenantId) : null)
 
   const direction = params.get('direction') === 'AP' ? 'AP' : 'AR'
-  const listKey = { users: 'users', invoices: 'invoiceRecords', certificates: 'certificates', audit: 'audit' }[tab[0]]
+  const listKey = { invoices: 'invoiceRecords', certificates: 'certificates' }[tab[0]]
   const disconnected = tenant && tenantDisplayStatus(tenant) === 'Disconnected'
-  const sub = useTenantResource(!preview && tenant && !disconnected && listKey && !Array.isArray(tenant[listKey]) ? tenantApi(tenantId) + '/' + tab[0] + (tab[0] === 'invoices' ? '?direction=' + direction : '') : null, revision)
+  const sub = useTenantResource(!preview && tenant && !disconnected && listKey && (tab[0] === 'invoices' || !Array.isArray(tenant[listKey])) ? tenantApi(tenantId) + '/' + tab[0] + (tab[0] === 'invoices' ? '?direction=' + direction : '') : null, revision)
   const sectionRows = (key) => tenant[key === 'invoices' ? 'invoiceRecords' : key] ?? resourceRows(sub.data)
   if (!tenant) return <div className="tenants-view"><Link className="tenant-back" to={back}><ArrowLeft size={15} /> Back to tenants</Link>
     {response.error ? <div className="tenant-message"><p role="alert">{[401, 403].includes(response.error.status) ? 'Not authorised' : response.error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div> :
@@ -81,7 +95,7 @@ function TenantDetail({ tenantId }) {
   const parent = preview && local.find(({ id }) => id === tenant.parentId)
   const active = status === 'Active'
   const targets = preview ? previewTargets(tenant) : managedStatusTargets(status,can)
-  const open = (type, row) => { setFailure(''); setDialog({ type, row }) }
+  const open = (type, row, initialStatus) => { setFailure(''); setDialog({ type, row, initialStatus }) }
 
   async function submit(event) {
     event.preventDefault()
@@ -90,25 +104,25 @@ function TenantDetail({ tenantId }) {
     const data = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()]))
     if (reasons.has(type) && !data.reason) { setFailure('Enter a reason.'); return }
     if (type === 'status' && !targets.includes(data.status)) { setFailure('Select an available status.'); return }
-    if (type === 'retry') data.invoiceId = dialog.row.uuid
     setBusy(true)
     try {
       await tenantAction(tenantId, type, { ...data, actor: account?.name })
       setDialog(null)
       refresh((value) => value + 1)
-      setNotice(type === 'invite' ? preview ? 'Invitation saved in this browser.' : 'Invite sent' : { status: 'Tenant status updated.', grant: 'Grant revoked.', branch: 'Branch added.', retry: 'FTA reporting retry recorded.', resend: 'Invitation recorded in this browser.' }[type])
+      setNotice({ status: 'Tenant status updated.', grant: 'Grant revoked.', branch: 'Branch added.', resend: 'Invitation recorded in this browser.' }[type])
     } catch (problem) { setFailure(problem.message) }
     finally { setBusy(false) }
   }
 
   const branchesList = <><p className="tenant-muted">Branch — uses parent Participant ID.</p><ul className="super-tenant-units">{branches.map((branch, index) => <li key={branch.id ?? index}>{branch.name}{branch.location && <small>{branch.location}</small>}</li>)}</ul>{branches.length === 0 && <p className="tenant-muted">No branches are recorded for this legal entity.</p>}</>
   const canResend = preview && tenant.status === 'Invited' && !disconnected
-  const actions = targets.length > 0 && <button type="button" className="tenant-primary" onClick={() => open('status')}>Change Status</button>
+  const selectStatus = (next) => open('status', null, next)
 
   function content() {
     switch (tab[0]) {
       case 'overview': return <>
-        <dl className="tenant-record-metrics">{[['Account status', <TenantPill value={status} />], ['Invoices this month', tenant.invoicesThisMonth ?? tenant.invoices], ['Users', tenant.userCount ?? tenant.users?.length], ['Onboarding status', tenant.stage]].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {tenant.onboarding && <dl className="tenant-record-metrics"><div><dt>Onboarding checklist</dt><dd>{tenant.onboarding.status ?? 'Pending'}</dd></div></dl>}
+        <dl className="tenant-record-metrics">{[['Account status', <TenantPill value={status} />], ['Invoices this month', tenant.invoicesThisMonth ?? tenant.invoices], ['Users', tenantUsers.data?.total], ['Onboarding status', tenant.stage]].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         {typeof tenant.onboardingProgress === 'number' && <label className="super-tenant-progress">Onboarding progress<progress max={100} value={tenant.onboardingProgress} /></label>}
       </>
       case 'organization': return <>
@@ -145,48 +159,51 @@ function TenantDetail({ tenantId }) {
         {grant.scopes?.length ? <ul className="super-tenant-scopes">{grant.scopes.map((scope) => <li className="tenant-status" key={scope}>{scope}</li>)}</ul> : <p className="tenant-muted">No scopes recorded.</p>}
         {grant.status === 'Active' && can('support:revoke_access') && <button type="button" className="tenant-secondary" onClick={() => open('grant')}>Revoke Grant</button>}
       </> : <p className="tenant-muted">No grant recorded for this tenant.</p>}</>
-      case 'users': return <>
-        {!disconnected && can('users:create') && <button type="button" className="tenant-primary" onClick={() => open('invite')}>Invite User</button>}
-        <DataTable className="tenant-table" label="Tenant users" rows={sectionRows('users').map(withKey)} emptyMessage="No users have been invited." columns={[
-          { id: 'name', label: 'Name' }, { id: 'email', label: 'Email' }, { id: 'role', label: 'Role' },
-          { id: 'status', label: 'Status', render: (row) => <TenantPill value={row.expiry && Date.parse(row.expiry.slice(0, 10) + 'T00:00:00+04:00') <= Date.now() && ['Active', 'Invited'].includes(row.status) ? 'Expired' : row.status} /> },
-          { id: 'mfa', label: 'MFA', render: (row) => typeof row.mfa === 'boolean' ? row.mfa ? 'On' : 'Off' : row.mfa },
-          { id: 'lastLogin', label: 'Last Login', render: (row) => formatTenantDate(row.lastLogin) },
-          { id: 'expiry', label: 'Expiry Date', render: (row) => formatTenantDate(row.expiry) },
-        ]} />
-      </>
-      case 'invoices': return <>
-        <div className="company-view-switch" aria-label="Invoice direction" role="group">{[['AR', 'AR (Sent)'], ['AP', 'AP (Received)']].map(([value, label]) => <button key={value} type="button" aria-pressed={direction === value} onClick={() => setParams({ tab: 'invoices', direction: value }, { state })}>{label}</button>)}</div>
-        <DataTable className="tenant-table" rows={sectionRows('invoices').filter((row) => (!row.direction || row.direction === direction) && (!row.tenantId || row.tenantId === tenantId)).map(withKey)} label="Tenant invoices" emptyMessage="No invoices are available in this direction." columns={[
-          { id: 'number', label: 'Invoice Number', render: (row) => {
-            const reference = row.number ?? row.invoiceNumber
-            const id = invoiceId(row)
-            return id && (!row.tenantId || row.tenantId === tenantId) && can(direction === 'AR' ? 'invoices:view-sent' : 'invoices:view-received') ?
-              <Link to={invoiceDetailsPath({ id, direction, tenantId })} state={{ listUrl: tenantBase + '/' + encodeURIComponent(tenantId) + '?tab=invoices&direction=' + direction }}>{reference || 'View invoice'}</Link> : reference || '—'
-          } },
-          { id: 'partner', label: 'Buyer / Seller', render: (row) => row.partner ?? (direction === 'AR' ? row.buyerName : row.sellerName) },
-          { id: 'issued', label: 'Date', render: (row) => formatTenantDate(row.issuedAt ?? row.issued) },
-          { id: 'amount', label: 'Amount', render: (row) => [row.amount, row.currency].filter((value) => value != null).join(' ') || '—' },
-          { id: 'delivery', label: 'Delivery Status', render: (row) => <TenantPill value={row.deliveryStatus ?? row.delivery} /> },
-          { id: 'fta', label: 'FTA/TDD Status', render: (row) => <div className="super-tenant-invoice-status"><TenantPill value={row.ftaStatus ?? row.fta} />
-            {(row.ftaStatus ?? row.fta) === 'Failed' && <>{[row.ftaError?.code ?? row.ftaErrorCode, row.ftaError?.message ?? row.ftaErrorMessage].filter(Boolean).join(' · ')}
-              {status !== 'Disconnected' && row.uuid && can('fta:retry') && <button type="button" className="tenant-link-button" onClick={() => open('retry', row)}>Retry FTA report only</button>}</>}</div> },
-          { id: 'clock', label: '14-day clock', render: (row) => {
-            const deadline = row.reportingDeadline ? Date.parse(row.reportingDeadline) : Date.parse(row.issuedAt ?? row.issued) + 14 * day
-            if ((row.ftaStatus ?? row.fta) === 'Reported') return 'Reported'
-            if (!Number.isFinite(deadline)) return '—'
-            return deadline < Date.now() ? <strong className="form-error">Late</strong> : Math.ceil((deadline - Date.now()) / day) + ' days remaining'
-          } },
-        ]} />
-      </>
-      case 'billing': {
-        const usage = tenant.usage
-        const used = typeof usage?.sent === 'number' && typeof usage?.received === 'number' ? usage.sent + usage.received : null
-        const limit = 100
+      case 'users': return <UserDirectory tenant={{ id: tenantId, name: tenant.legalName ?? tenant.name }} />
+      case 'invoices': {
+        const allowed = can(direction === 'AR' ? 'invoices:view-sent' : 'invoices:view-received')
+        const invoiceRows = !allowed ? [] : preview ? previewInvoiceRows(local,direction,tenantId,reportingRetries) :
+          resourceRows(sub.data).filter(row => (!row.direction || row.direction === direction) && (!row.tenantId || row.tenantId === tenantId))
+            .map(row => normalizeInvoice(row,direction,tenant))
         return <>
-          <Facts values={[[ 'Plan', tenant.plan], ['Seats', tenant.billing?.seats], ['End-user TIN', tenant.tin], ['Sent', usage?.sent], ['Received', usage?.received], ['Reset on agreement anniversary', formatTenantDate(usage?.reset ?? usage?.resetDate)]]} />
-          {used !== null && <label className="super-tenant-progress">Free services used: {used} of {limit}<progress value={Math.min(used, limit)} max={limit} /></label>}
-          {used !== null && used >= limit * .8 && <p className="status-warning">{used >= limit ? 'Free allowance reached.' : 'At least 80% of the free allowance is used.'}</p>}
+          <div className="company-view-switch" aria-label="Invoice direction" role="group">{[['AR', 'AR (Sent)'], ['AP', 'AP (Received)']].map(([value, label])=><button key={value} type="button" aria-pressed={direction === value} onClick={() => setParams({ tab: 'invoices', direction: value }, { state })}>{label}</button>)}</div>
+          {allowed ? <DataTable className="tenant-table" rows={invoiceRows.map(withKey)} label="Tenant invoices" emptyMessage="No invoices are available in this direction." columns={[
+            { id: 'number', label: 'Invoice Number', render: row => <Link to={invoiceDetailsPath(row)} state={{ listUrl: tenantBase + '/' + encodeURIComponent(tenantId) + '?tab=invoices&direction=' + direction }}>{row.number ?? invoiceId(row)}</Link> },
+            { id: 'partner', label: 'Buyer / Seller', render: row => (direction === 'AR' ? row.buyer?.name : row.supplier?.name) ?? row.partner },
+            { id: 'issued', label: 'Date', render: row => formatTenantDate(row.issued) },
+            { id: 'amount', label: 'Amount', render: row => [row.gross, row.currency].filter(value => value != null).join(' ') || '—' },
+            { id: 'exchange', label: 'Peppol status', render: row => <TenantPill value={row.exchange} /> },
+            { id: 'reporting', label: 'FTA / TDD status', render: row => <div className="super-tenant-invoice-status"><TenantPill value={row.reporting} />
+              {row.reporting === 'Rejected' && <small>{tddEvidence(row).error}</small>}
+              {row.reporting === 'Not reported' && <small>{tddHelp['Not reported']}</small>}
+              {ftaIncomplete(row) && <small>Invoice incomplete — FTA reporting pending</small>}</div> },
+          ]} /> : <p className="form-error" role="alert">You do not have access to these invoices.</p>}
+        </>
+      }
+      case 'billing': {
+        const data = preview ? readCommercial() : null
+        const { subscription, plan } = data ? tenantCommercial(data, tenantId) : { subscription: tenant.subscription, plan: tenant.subscription?.plan }
+        if (!subscription) return <div className="tenant-message">
+          <p>No subscription yet — Trial</p>
+          <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', undefined, { tenant: tenantId })}>View subscription</Link>
+        </div>
+        const usage = data ? usageRows(data, [tenant], billingMonth, false).find((row) => row.entityId === tenantId) : tenant.usage
+        const quota = data ? freeQuota(data, tenantId) : tenant.freeQuota
+        const against = (value, max) => value == null || !Number.isFinite(max) ? undefined : value + ' / ' + max
+        const rate = subscription.rate ?? plan?.price
+        return <>
+          <div className="panel billing-panel"><h3>Plan</h3><p>{[plan?.name ?? subscription.planName, rate != null && money(rate, plan?.currency), subscription.cycle ?? plan?.cycle].filter(Boolean).join(' · ') || 'Not available — check subscription'}</p>
+            {subscription.id && <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', subscription.id)}>View subscription</Link>}
+          </div>
+          <FreeQuotaCard quota={quota} />
+          <Facts values={[[ 'Seats', against(usage?.users ?? tenant.billing?.seats, plan?.users)],
+            ['Sent invoices this period', usage?.ar ?? usage?.sent], ['Received invoices this period', usage?.ap ?? usage?.received],
+            ['Storage used / limit (GB)', against(usage?.storage, plan?.storage)], ['Next billing date', formatTenantDate(subscription.renewal)],
+            ['Subscription status', <TenantPill value={subscription.status} />]]} />
+          {!usage && <p className="tenant-muted">Not available — check subscription</p>}
+          {usage?.status === 'Near limit' && <p className="status-warning">Near limit. Receiving continues.</p>}
+          {usage?.status === 'Over limit' && <p className="form-error">Over limit. Receiving continues.</p>}
+          {Number.isFinite(usage?.caps?.invoices) && usage.totals.invoices >= usage.caps.invoices && <p className="form-error">Monthly limit reached — upgrade plan or wait for reset.</p>}
         </>
       }
       case 'certificates': return <DataTable className="tenant-table" rows={sectionRows('certificates').map(withKey)} label="Certificates" emptyMessage="No certificates are available." columns={[
@@ -198,13 +215,19 @@ function TenantDetail({ tenantId }) {
         } },
       ]} />
       case 'audit': {
-        const matching = sectionRows('audit').filter((event) => (!auditFilter.action || event.action === auditFilter.action) && String(event.actor ?? '').toLowerCase().includes(auditFilter.actor.toLowerCase().trim()))
+        if (!can('audit:view')) return <p className="form-error" role="alert">{auditDenied}</p>
+        const localAudit = preview ? (tenant.audit ?? []).map(event => normalizeAudit({ ...event, tenantId }, 'Tenant', tenant.legalName ?? tenant.name)).filter(Boolean) : []
+        const events = [...new Map([...(tenantAudit.data ?? []), ...localAudit].map(event => [event.id, event])).values()]
+          .sort((a,b) => Date.parse(b.at) - Date.parse(a.at))
+        const matching = events.filter(event => (!auditFilter.action || event.action === auditFilter.action) &&
+          [event.actor, event.actorEmail].some(value => value?.toLowerCase().includes(auditFilter.actor.toLowerCase().trim())))
         return <>
-          <div className="tenant-filters"><label>Actor<input type="search" value={auditFilter.actor} onChange={(event) => setAuditFilter({ ...auditFilter, actor: event.target.value })} /></label><label>Action<select value={auditFilter.action} onChange={(event) => setAuditFilter({ ...auditFilter, action: event.target.value })}><option value="">All actions</option>{[...new Set(sectionRows('audit').map(({ action }) => action))].map((value) => <option key={value}>{value}</option>)}</select></label></div>
-          <DataTable className="tenant-table" rows={matching.map(withKey)} label="Audit Log" emptyMessage="No audit events match the filters." columns={[
-            { id: 'at', label: 'Date/Time', render: (row) => row.at && new Date(row.at).toLocaleString('en-AE', { timeZone: 'Asia/Dubai' }) }, { id: 'actor', label: 'Actor' }, { id: 'action', label: 'Action' },
-            { id: 'change', label: 'Before → After', render: (row) => [row.before, row.after].map((value) => typeof value === 'string' ? value : JSON.stringify(value ?? null)).join(' → ') }, { id: 'reason', label: 'Reason' },
-          ]} />
+          <div className="tenant-filters"><label>Actor<input type="search" value={auditFilter.actor} onChange={event => setAuditFilter({ ...auditFilter, actor: event.target.value })} /></label>
+            <label>Action<select value={auditFilter.action} onChange={event => setAuditFilter({ ...auditFilter, action: event.target.value })}>
+              <option value="">All actions</option>{[...new Set(events.map(event => event.action))].map(value => <option key={value}>{value}</option>)}
+            </select></label></div>
+          {!tenantAudit.data && (!preview || !localAudit.length && !tenantAudit.error) ? <p className={tenantAudit.error ? 'form-error' : 'tenant-muted'} role={tenantAudit.error ? 'alert' : 'status'}>{tenantAudit.error || 'Loading audit logs…'}</p>
+            : <AuditTable key={tenantId} scope="tenant" label="Tenant audit log" rows={matching} paginate />}
         </>
       }
       default: return null
@@ -213,10 +236,10 @@ function TenantDetail({ tenantId }) {
 
   const field = (name, label, value, type = 'text', required = false) => <label>{label}<input name={name} defaultValue={value ?? ''} type={type} required={required} maxLength={254} /></label>
 
-  return <div className="tenants-view tenant-record super-tenants">
+  return <div className="tenants-view tenant-directory tenant-record super-tenants">
     <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to tenants</Link>
     {(notice || state?.notice) && <p role="status" className="company-success">{notice || state.notice}</p>}
-    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantPill value={status} /></div><div className="tenant-actions">{editable && <button className="tenant-secondary" type="button" onClick={() => open('edit')}>Edit Tenant</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}{actions}</div></div>
+    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantStatusControl row={tenant} targets={targets} select={selectStatus} /></div><div className="tenant-actions">{canEditTenant(tenant, preview) && <button className="tenant-secondary" type="button" onClick={() => open('edit')}><Pencil size={15} aria-hidden="true" /> Edit Tenant</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}<TenantStatusControl row={tenant} targets={targets} select={selectStatus} labeled /></div></div>
       {preview && <Facts values={[[ 'Tenant ID', tenant.id], ['Tenant type', companyType(tenant)], ['Parent company', parent ? <Link to={tenantBase + '/' + encodeURIComponent(parent.id)} state={{ listUrl: back }}>{companyName(parent)}</Link> : undefined]]} />}
       {<Facts values={[[ 'Participant ID', participant], ['TIN', tenant.tin], ['TRN', tenant.trn], ['Emirate', tenant.emirate], ['Joined date', formatTenantDate(tenant.joinedAt ?? tenant.joined)], ['Grant status', <TenantPill value={grant?.status ?? tenant.grantStatus} />]]} />}</header>
     {preview && tenant.legalEntityId && hasApprovedApplication(tenant) && <nav className="tenant-actions" aria-label="Go-live readiness">
@@ -225,18 +248,16 @@ function TenantDetail({ tenantId }) {
     <section className="panel tenant-record-body">
       <nav className="tenant-detail-tabs super-tenant-tabs" aria-label="Tenant detail sections">{visibleTabs.map(([id, label]) => <Link key={id} to={'?tab=' + id} state={{ listUrl: back }} aria-current={tab[0] === id ? 'page' : undefined}>{label}</Link>)}</nav>
       <label className="super-tenant-mobile-tabs">Tenant section<select value={tab[0]} onChange={(event) => setParams({ tab: event.target.value }, { state: { listUrl: back } })}>{!visibleTabs.some(([id]) => id === tab[0]) && <option value={tab[0]} disabled>{tab[1]}</option>}{visibleTabs.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <div className="tenant-record-content super-tenant-detail-content"><h2>{tab[1]}</h2>{sub.error ? <div className="tenant-message"><p role="alert">{sub.error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div> : listKey && !preview && !disconnected && !Array.isArray(tenant[listKey]) && !sub.data ? <div className="tenant-message" role="status">Loading... <span className="tenant-skeleton" /></div> : content()}</div>
+      <div className="tenant-record-content super-tenant-detail-content"><h2>{tab[1]}</h2>{sub.error ? <div className="tenant-message"><p role="alert">{sub.error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div> : listKey && !preview && !disconnected && (tab[0] === 'invoices' || !Array.isArray(tenant[listKey])) && !sub.data ? <div className="tenant-message" role="status">Loading... <span className="tenant-skeleton" /></div> : content()}</div>
     </section>
     {preview && dialog?.type === 'edit' && <TenantEditorDialog tenantId={tenant.id} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
     {dialog?.type === 'subsidiary' && <TenantInviteDialog initialType="Subsidiary" close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
-    {dialog?.type === 'status' && <TenantStatusConfirm row={tenant} preview={preview} actor={account?.name} targets={targets} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
-    {dialog && !['status', 'edit', 'subsidiary'].includes(dialog.type) && <UserDialog title={titles[dialog.type]} label={dialog.type === 'invite' ? 'Send Invite' : 'Confirm'} busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
+    {dialog?.type === 'status' && <TenantStatusConfirm row={tenant} preview={preview} actor={account?.name} targets={targets} initialStatus={dialog.initialStatus} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
+    {dialog && !['status', 'edit', 'subsidiary'].includes(dialog.type) && <UserDialog title={titles[dialog.type]} label="Confirm" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       {dialog.type === 'status' && <><p>Current status: <TenantPill value={status} /></p><label>New status<select name="status" required defaultValue=""><option value="">Select status</option>{targets.map((value) => <option key={value}>{value}</option>)}</select></label></>}
       {dialog.type === 'branch' && <>{field('name', 'Branch name', '', 'text', true)}{field('code', 'Code')}{field('location', 'Address', '', 'text', true)}{field('city', 'City', '', 'text', true)}<label>Emirate<select name="emirate" required defaultValue=""><option value="">Select emirate</option>{emirates.map((value) => <option key={value}>{value}</option>)}</select></label>{field('contact', 'Contact person')}{field('phone', 'Contact number', '', 'tel')}<p>A branch uses the parent's Participant ID. No separate TIN, no separate Peppol ID, no separate tenant.</p></>}
       {dialog.type === 'resend' && <p>{companyName(tenant)}</p>}
-      {dialog.type === 'invite' && field('email', 'Email', '', 'email', true)}
       {dialog.type === 'grant' && <p className="status-warning">Revoking the grant disconnects this tenant.</p>}
-      {dialog.type === 'retry' && <p>Retry only the FTA report for {dialog.row.uuid}. Invoice delivery stays unchanged.</p>}
       {reasons.has(dialog.type) && <label>Reason<textarea name="reason" required rows={3} maxLength={500} /></label>}
     </UserDialog>}
   </div>

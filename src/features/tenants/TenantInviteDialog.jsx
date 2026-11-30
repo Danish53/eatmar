@@ -1,4 +1,5 @@
 ﻿import { useState } from 'react'
+import { usePlatformPolicy } from '../users/platformPolicy.js'
 import { UserDialog } from '../users/UserAdminControls.jsx'
 import { tenantTypes } from './tenantDirectoryModel.js'
 import { isTenantPreview, sendTenantInvite } from './tenantFlowData.js'
@@ -7,6 +8,7 @@ export default function TenantInviteDialog({ close, saved, initialType = tenantT
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [type, setType] = useState(initialType)
+  const { security } = usePlatformPolicy()
   const preview = isTenantPreview()
 
   async function submit(event) {
@@ -33,6 +35,6 @@ export default function TenantInviteDialog({ close, saved, initialType = tenantT
       </>
 
     </div>
-    <p className="tenant-muted">The business completes appointment in EmaraTax and approves the app. The tenant appears here automatically once the grant is created — the Super Admin does not create tenants.</p>
+    <p className="tenant-muted">The business completes appointment in EmaraTax and approves the app. The tenant appears here automatically once the grant is created — the Super Admin does not create tenants. The invitation is valid for {security.inviteHours} {security.inviteHours === 1 ? 'hour' : 'hours'}.</p>
   </UserDialog>
 }

@@ -1,15 +1,15 @@
-import { useId, useState } from 'react'
+﻿import { useId, useState } from 'react'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import { tenantStatuses } from './localTenantState.js'
+import { RefreshCw } from 'lucide-react'
 import { companyName } from './tenantDirectoryModel.js'
 import { tenantAction, tenantDisplayStatus, tenantIdOf } from './tenantFlowData.js'
 import TenantPill from './TenantPill.jsx'
 
-export function TenantStatusControl({ row, targets, select }) {
+export function TenantStatusControl({ row, targets, select, labeled = false }) {
   const id = useId()
   const status = tenantDisplayStatus(row)
-  const statuses = [...new Set([...tenantStatuses, ...targets, status].filter(Boolean))]
-  if (!status) return <TenantPill value={status} />
+  const statuses = targets
+  if (!statuses.length) return labeled ? null : <TenantPill value={status} />
   function position(event) {
     const trigger = event.currentTarget.getBoundingClientRect()
     const menu = document.getElementById(id)
@@ -18,16 +18,16 @@ export function TenantStatusControl({ row, targets, select }) {
     menu.style.setProperty('--menu-right', Math.max(6, innerWidth - trigger.right) + 'px')
   }
   return <>
-    <button type="button" className="tenant-status-trigger" aria-label={'Change status for ' + companyName(row) + ', current status ' + status}
-      popoverTarget={id} onClick={position}><TenantPill value={status} /></button>
+    <button type="button" className={labeled ? "tenant-primary" : "tenant-status-trigger"} aria-label={'Change status for ' + companyName(row) + ', current status ' + status}
+      popoverTarget={id} onClick={position}>{labeled ? <><RefreshCw size={15} aria-hidden="true" /> Change Status</> : <TenantPill value={status} />}</button>
     <div id={id} popover="auto" className="tenant-row-menu phase-tenant-menu tenant-status-options">
-      {statuses.map(value=><button key={value} type="button" disabled={!targets.includes(value)} aria-current={value===status ? 'true' : undefined}
+      {statuses.map(value=><button key={value} type="button" 
         onClick={()=>{document.getElementById(id).hidePopover();select(value)}}>{value}</button>)}
     </div>
   </>
 }
 
-export function TenantStatusConfirm({ row, targets, initialStatus = '', preview, actor, close, saved }) {
+export function TenantStatusConfirm({ row, targets, initialStatus = '', preview, actor, close, saved, commit, title = 'Change Tenant Status' }) {
   const tenantId = preview ? row.id : tenantIdOf(row)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
@@ -39,12 +39,16 @@ export function TenantStatusConfirm({ row, targets, initialStatus = '', preview,
     setBusy(true)
     setError('')
     try {
-      await tenantAction(tenantId, 'status', {status, reason:reason.trim(), actor})
-      saved(preview ? 'Tenant status updated in this browser.' : 'Tenant status updated.')
+      if (commit) {
+        await commit(status, reason.trim())
+      } else {
+        await tenantAction(tenantId, 'status', {status, reason:reason.trim(), actor})
+        saved(preview ? 'Tenant status updated in this browser.' : 'Tenant status updated.')
+      }
     } catch (failure) {setError(failure.message)}
     finally {setBusy(false)}
   }
-  return <UserDialog title="Change Tenant Status" showClose className="tenant-refined-status" close={close}
+  return <UserDialog title={title} showClose className="tenant-refined-status" close={close}
     label="Confirm Status Change" busy={busy} submitDisabled={!targets.includes(status) || !reason.trim()} error={error} submit={submit}>
     <dl className="tenant-status-summary"><div><dt>Tenant name</dt><dd>{companyName(row)}</dd></div><div><dt>Tenant ID</dt><dd>{tenantId}</dd></div><div><dt>Current status</dt><dd><TenantPill value={tenantDisplayStatus(row)} /></dd></div></dl>
     <label>New status<select name="status" required value={status} onChange={event=>setStatus(event.target.value)}><option value="">Select status</option>{targets.map(value=><option key={value}>{value}</option>)}</select></label>

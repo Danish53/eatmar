@@ -1,15 +1,18 @@
 ﻿import { Suspense, useEffect, useRef, useState } from 'react'
 import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
+import { ArrowRight, Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
 import { canOpen, currentNavigation, navigation, navigationUrl } from '../app/navigation.js'
 import logo from '../assets/logo.png'
 import { PageErrorBoundary, PageState } from './FoundationUI.jsx'
 import ProfileDropdown from './ProfileDropdown.jsx'
+import { loadPlatformPolicy, usePlatformPolicy } from '../features/users/platformPolicy.js'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
 import '../styles/foundation.css'
 
 export default function AdminLayout({ onSignOut, account }) {
+  const { platform } = usePlatformPolicy()
+  useEffect(() => { loadPlatformPolicy().catch(() => {}) }, [account])
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -18,7 +21,7 @@ export default function AdminLayout({ onSignOut, account }) {
   const closeButton = useRef(null)
   const sidebar = useRef(null)
   const current = currentNavigation(pathname, search)
-  const visible = navigation.filter((group) => !group.hidden && group.label !== 'Tax & Peppol Management').map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && item.id !== 'onboarding' && canOpen(item, account)) })).filter(({ items }) => items.length)
+  const visible = navigation.filter((group) => !group.hidden).map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && canOpen(item, account)) })).filter(({ items }) => items.length)
 
   useEffect(() => {
     if (menuOpen) closeButton.current?.focus()
@@ -49,14 +52,14 @@ export default function AdminLayout({ onSignOut, account }) {
     if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
   }
 
-  const searchResults = visible.flatMap(({ items }) => items).filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+  const searchResults = visible.flatMap(({ items }) => items).filter(({ label, keywords = [] }) => [label, ...keywords].some(value => value.toLowerCase().includes(query.trim().toLowerCase())))
   const maySupport = canOpen({ permission: 'support:view' }, account)
 
   return <div className="admin-shell">
     {menuOpen && <button className="scrim" tabIndex={-1} aria-label="Close navigation" onClick={closeMenu} />}
     <aside ref={sidebar} id="sidebar" className={menuOpen ? 'sidebar is-open' : 'sidebar'} onKeyDown={onSidebarKey}>
       <div className="sidebar-brand">
-        <img className="sidebar-logo" src={logo} alt="Atmar" width={680} height={228} />
+        <img className="sidebar-logo" src={logo} alt={platform.name} width={680} height={228} />
         <button ref={closeButton} className="icon-button mobile-close" type="button" aria-label="Close navigation" onClick={closeMenu}><X size={20} /></button>
       </div>
       <nav aria-label="Administration">
@@ -71,7 +74,7 @@ export default function AdminLayout({ onSignOut, account }) {
       <header className="topbar">
         <button ref={menuButton} type="button" className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen(true)}><Menu size={22} /></button>
         <nav className="breadcrumb" aria-label="Breadcrumb">
-          <Link to="/dashboard"><Layers3 size={17} aria-hidden="true" /><span>Platform</span></Link>
+          <Link to="/dashboard"><Layers3 size={17} aria-hidden="true" /><span>{platform.name}</span></Link>
           <ChevronRight size={14} aria-hidden="true" /><span className="current-crumb" aria-current="page">{current?.label ?? 'Workspace'}</span>
         </nav>
         <div className="foundation-top-actions">
@@ -91,9 +94,10 @@ export default function AdminLayout({ onSignOut, account }) {
         </PageErrorBoundary>
       </main>
     </div>
-    {searchOpen && <UserDialog title="Search Workspace" close={() => setSearchOpen(false)} submit={(event) => { event.preventDefault(); setSearchOpen(false) }} label="Done" busy={false}>
-      <label>Find a page<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus /></label>
-      {searchResults.length ? <ul className="foundation-search-results">{searchResults.map((item) => <li key={item.id}><Link to={navigationUrl(item)} onClick={() => setSearchOpen(false)}>{item.label}</Link></li>)}</ul> : <p className="tenant-muted">No pages match your search.</p>}
+    {searchOpen && <UserDialog title="Search Workspace" close={() => setSearchOpen(false)} submit={(event) => { event.preventDefault(); setSearchOpen(false) }} label="Done" busy={false} showClose className="workspace-search-dialog">
+      <label className="workspace-search-label">Find a page<span className="workspace-search-input"><Search size={17} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages..." autoFocus /></span></label>
+      <p className="workspace-search-caption">{query.trim() ? 'Matching pages' : 'Pages you can access'}</p>
+      {searchResults.length ? <ul className="foundation-search-results" aria-label="Search results">{searchResults.map((item) => <li key={item.id}><Link to={navigationUrl(item)} onClick={() => setSearchOpen(false)}><span className="workspace-search-result-icon"><item.icon size={16} aria-hidden="true" /></span><span className="workspace-search-result-label">{item.label}<small>Open page</small></span><ArrowRight size={15} aria-hidden="true" /></Link></li>)}</ul> : <p className="workspace-search-empty"><Search size={17} aria-hidden="true" />No pages match “{query.trim()}”. Try another search.</p>}
     </UserDialog>}
   </div>
 }

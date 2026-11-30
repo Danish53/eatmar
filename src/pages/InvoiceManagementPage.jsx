@@ -1,5 +1,4 @@
-﻿import { previewFixtures } from '../app/previewMode.js'
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { ArrowLeft, CircleAlert, CircleCheck, Clock, Eye, Files, Landmark, Search, Send } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
@@ -8,9 +7,11 @@ import { tenantPageSizes } from '../features/tenants/model.js'
 import { useLocalTenants } from '../features/tenants/localTenantState.js'
 import { isTenantPreview, resourceRows, tenantApi, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
 import { readManagedAccount } from '../features/users/api.js'
-import InvoiceEvidencePage, { StatusBadge } from '../features/invoices/InvoiceEvidencePage.jsx'
-import { canInspect, canRetryPreview, datePart, ftaIncomplete, invoiceBase, invoiceDetailsPath, invoiceId, invoiceMetrics, normalizeInvoice, normalized, text } from '../features/invoices/invoiceMonitoring.js'
-import { monitoringFixtures } from '../features/invoices/invoiceMonitoringFixtures.js'
+import InvoiceEvidencePage from '../features/invoices/InvoiceEvidencePage.jsx'
+import { canInspect, datePart, ftaIncomplete, invoiceBase, invoiceDetailsPath, invoiceId, invoiceMetrics, normalizeInvoice, normalized, text } from '../features/invoices/invoiceMonitoring.js'
+import { previewInvoiceRows, retryFtaReporting, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
+import { tddEvidence, tddHelp, tddStatuses } from '../features/invoices/ftaModel.js'
+import TenantPill from '../features/tenants/TenantPill.jsx'
 import '../styles/tenantDirectory.css'
 import '../styles/invoiceManagement.css'
 
@@ -19,12 +20,7 @@ const scopes = [['legalEntityId','Legal entity'],['parentId','Parent company'],[
 const documentFilters = [['supplier','Supplier'],['buyer','Buyer'],['invoiceType','Invoice type'],['currency','Currency']]
 const dash = '—'
 const recordKey = row => JSON.stringify([row.tenantId ?? null,row.id])
-const previewRetryKey = 'asp-invoice-monitoring-retries'
 const amount = (row) => row.gross == null ? dash : [row.gross,row.currency].filter(Boolean).join(' ')
-
-function readRetries() {
-  try { return JSON.parse(sessionStorage.getItem(previewRetryKey) ?? '{}') ?? {} } catch { return {} }
-}
 
 export default function InvoiceManagementPage() {
   const [params,setParams] = useSearchParams()
@@ -36,7 +32,7 @@ function InvoiceDirectory({ direction,params,setParams }) {
   const { invoiceRecordId } = useParams()
   const { state } = useLocation()
   const [revision,refresh] = useState(0)
-  const [retries,setRetries] = useState(readRetries)
+  const retries = useReportingRetries()
   const local = useLocalTenants()
   const preview = isTenantPreview()
   const account = readManagedAccount()
@@ -50,32 +46,20 @@ function InvoiceDirectory({ direction,params,setParams }) {
   const history = useTenantResource(!preview && allowed && tenantId ? tenantApi(tenantId)+'/invoices?direction='+direction : null,revision)
   const tenants = preview ? local : resourceRows(directory.data)
   const owner = tenants.find(row=>tenantIdOf(row)===tenantId)
-  const records = preview ? local.filter(row=>!tenantId || tenantIdOf(row)===tenantId).flatMap(tenant=>
-    (tenant.invoiceRecords ?? []).filter(row=>row.direction===direction && (!row.tenantId || row.tenantId===tenantIdOf(tenant))).map(row=>normalizeInvoice(row,direction,tenant)))
-    : resourceRows(history.data).filter(row=>(!row.direction || row.direction===direction) && (!row.tenantId || row.tenantId===tenantId))
-      .map(row=>normalizeInvoice(row,direction,owner ?? {id:tenantId}))
-  const useDemo = preview && previewFixtures
-  if (useDemo) for (const fixture of monitoringFixtures) {
-    if (fixture.direction!==direction || (tenantId && fixture.tenantId!==tenantId)) continue
-    const event = retries[fixture.id]
-    records.push(normalizeInvoice(event ? { ...fixture,ftaStatus:'Retry Pending',retryHistory:[event],events:[...(fixture.events ?? []),{name:'FTA retry recorded',at:event.at,actor:event.actor,result:event.result,reference:event.reference,safeDetails:event.reason}]} : fixture,
-      direction,local.find(row=>tenantIdOf(row)===fixture.tenantId)))
-  }
-  const rows = records.filter(row=>invoiceId(row) && (useDemo || (!row.sample && !row.demo)))
+  const rows = preview ? previewInvoiceRows(local,direction,tenantId,retries) : resourceRows(history.data)
+    .filter(row=>(!row.direction || row.direction===direction) && (!row.tenantId || row.tenantId===tenantId) && !row.sample && !row.demo)
+    .map(row=>normalizeInvoice(row,direction,owner ?? {id:tenantId})).filter(invoiceId)
   const error = history.error ?? directory.error
   const loading = !preview && Boolean(tenantId && !history.data && !history.error)
   const fallbackBack = invoiceBase+'?'+new URLSearchParams({direction,...(tenantId ? {tenant:tenantId} : {})})
   const listOrigin = typeof state?.listUrl === 'string' ? state.listUrl : ''
   const fromTenant = listOrigin.startsWith('/super-admin/tenants/' + encodeURIComponent(tenantId) + '?')
-  const back = listOrigin.startsWith(invoiceBase+'?') || fromTenant ? listOrigin : fallbackBack
-  const retry = (row,reason) => {
-    const previous = readRetries()
-    if (!canRetryPreview(row,useDemo) || previous[row.id]) return
-    const event = {attempt:1,originalTransactionRef:row.originalTransactionRef,reference:'DEMO-RETRY-'+crypto.randomUUID(),reason,actor:'Preview Super Admin',at:new Date().toISOString(),result:'Queued in preview'}
-    const next = { ...previous,[row.id]:event }
-    try { sessionStorage.setItem(previewRetryKey,JSON.stringify(next)) } catch { return false }
-    setRetries(next)
-    return true
+  const fromFta = listOrigin.startsWith('/operations/fta-reporting?')
+  const back = listOrigin.startsWith(invoiceBase+'?') || fromTenant || fromFta ? listOrigin : fallbackBack
+  const retry = async (row, reason) => {
+    const message = await retryFtaReporting(row, reason, preview)
+    refresh(value => value + 1)
+    return message
   }
   if (invoiceRecordId) {
     const row = rows.find(item=>String(item.id)===invoiceRecordId && (item.tenantId ?? '')===tenantId)
@@ -120,29 +104,29 @@ function InvoiceDirectory({ direction,params,setParams }) {
     setParams(next,{replace:['search','tenantSearch'].includes(key)})
   }
   const field = (key,label) => {
-    const options = new Map(rows.flatMap(row=>{
+    const options = key === 'reporting' ? new Map([...tddStatuses.slice(1), tddStatuses[0]].map(status => [status,status])) : new Map(rows.flatMap(row=>{
       const value = valueOf(row,key)
       if(!value) return []
       const name = key==='legalEntityId'?row.legalEntity:key==='parentId'?tenants.find(tenant=>tenantIdOf(tenant)===value)?.name:key==='branchId'?row.branch:value
       return [[value,name || value]]
     }))
     return <label key={key}>{label}<select value={selectedFilter(key)} onChange={event=>change(key,event.target.value)}><option value="">All</option>
-      {[...options].sort((a,b)=>String(a[1]).localeCompare(String(b[1]))).map(([value,name])=><option key={value} value={value}>{name}</option>)}</select></label>
+      {(key === 'reporting' ? [...options] : [...options].sort((a,b)=>String(a[1]).localeCompare(String(b[1])))).map(([value,name])=><option key={value} value={value}>{name}</option>)}</select></label>
   }
   const dateField = (key,label) => <label>{label}<input type="date" value={params.get(key)??''} onChange={event=>change(key,event.target.value)} /></label>
   const details = (row) => ({ to:invoiceDetailsPath(row), state:{listUrl} })
   const col = (id,label,render) => ({id,label,render:render ?? (row=>row[id] ?? dash)})
-  const status = (key,label) => col(key,label,row=><StatusBadge value={row[key]} />)
   const columns = [
-    col('id','Invoice ID',row=><span className="invoice-record-id">{row.id}</span>),
-    col('number','Invoice number',row=><div>{row.number ? <Link {...details(row)}>{row.number}</Link> : '—'}{row.demo && <small>Demo</small>}</div>),
-    col('tenant','Tenant'),col('entity',sent?'Supplier / Issuing entity':'Buyer / Receiving entity',row=>row.unresolved?'Unresolved':row.legalEntity ?? row[sent?'supplier':'buyer']?.name ?? dash),
-    col('partner',sent?'Buyer':'Supplier',row=>row[sent?'buyer':'supplier']?.name ?? dash),col('source','Source'),col('issued','Issue date',row=>datePart(row.issued)||dash),col('due','Due date',row=>datePart(row.due)||dash),
-    col('currency','Currency'),col('net','Net amount'),col('tax','Tax amount'),col('gross','Gross amount'),col('invoiceType','Invoice type'),
-    ...(!sent?[status('validation','Validation')]:[]),
-    col('exchange','Exchange status',row=><div className="invoice-state-cell"><StatusBadge value={row.exchange} />{row.unresolved && <StatusBadge value={row.routing} />}</div>),
-    ...(!sent?[status('erp','ERP delivery')]:[]),
-    col('reporting','FTA reporting',row=><div className="invoice-state-cell"><StatusBadge value={row.reporting} />{ftaIncomplete(row)&&<span className="invoice-warning">Reporting incomplete</span>}</div>),
+    col('number','Invoice',row=> <div>{row.number ? <Link {...details(row)}>{row.number}</Link> : dash}{row.demo && <small>Demo</small>}</div>),
+    col('issued','Date',row=>datePart(row.issued)||dash),
+    col('buyer','Buyer',row=>row.buyer?.name ?? dash),
+    col('amount','Amount',amount),
+    col('paid','Paid',row=>row.paymentStatus ?? (row.paid === true ? 'Yes' : row.paid === false ? 'No' : dash)),
+    col('exchange','Peppol status',row=><TenantPill value={row.exchange} />),
+    col('reporting','FTA reporting',row=><div className="invoice-state-cell"><TenantPill value={row.reporting} />
+      {row.reporting==='Rejected' && <small>{tddEvidence(row).error}</small>}
+      {row.reporting==='Not reported' && <small>{tddHelp['Not reported']}</small>}
+      {ftaIncomplete(row) && <small>Invoice incomplete — FTA reporting pending</small>}</div>),
     col('actions','Actions',row=><Link {...details(row)} className="tenant-row-action invoice-view-action" aria-label={'View details for ' + (row.number ?? row.id)} title="View invoice details"><Eye size={16} aria-hidden="true" /></Link>),
   ]
   return <div className="tenants-view tenant-directory super-tenants invoice-monitoring">

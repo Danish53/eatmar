@@ -1,4 +1,4 @@
-.invoice-management, .invoice-list-panel, .invoice-list-content { min-width: 0; }
+﻿.invoice-management, .invoice-list-panel, .invoice-list-content { min-width: 0; }
 .invoice-management > .invoice-list-panel { margin-top: 12px; }
 .invoice-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px; margin: 0; }
 .invoice-summary > div { min-width: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-subtle); }
@@ -49,8 +49,8 @@
 .invoice-event-icon.is-failed { color: #a22038; }
 .invoice-timeline p, .invoice-timeline small { margin: 1px 0; color: var(--muted); font-size: .75rem; }
 .invoice-monitoring, .invoice-evidence, .invoice-evidence-content { min-width: 0; }
+.invoice-monitoring-table td small { max-width: 32ch; white-space: normal; }
 .invoice-monitoring-table :is(th, td), .invoice-evidence-table :is(th, td) { white-space: nowrap; }
-.invoice-monitoring-table :is(th, td) { padding-inline: 9px; }
 .invoice-monitoring-table td:nth-child(n+10):nth-child(-n+12) { text-align: right; font-variant-numeric: tabular-nums; }
 .invoice-monitoring-table th:nth-child(n+10):nth-child(-n+12) { text-align: right; }
 .invoice-record-id { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }

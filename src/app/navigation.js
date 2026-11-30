@@ -1,13 +1,11 @@
-import { Activity, Building2, Cable, CircleAlert, ClipboardList, Database, FileDown, FileText, FileUp, Gauge, Headphones, Landmark, Layers3, LayoutDashboard, Network, Search, Send, Settings, ShieldCheck, ShieldKeyhole, Users, Wallet } from 'lucide-react'
+﻿import { Activity, Building2, Cable, CircleAlert, ClipboardList, Database, FileDown, FileText, FileUp, Gauge, Headphones, Landmark, Layers3, LayoutDashboard, Network, Search, Send, Settings, ShieldCheck, ShieldKeyhole, Users, Wallet } from 'lucide-react'
 
 export const navigation = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, path: '/dashboard' },
     { id: 'tenants', label: 'Tenant Management', icon: Building2, path: '/super-admin/tenants', permission: 'tenants:view' },
-    { id: 'groups', label: 'Groups', icon: Layers3, path: '/super-admin/groups', permission: 'tenants:view' },
-    { id: 'onboarding', label: 'Onboarding', icon: ClipboardList, permission: 'tenants:view' },
-    { id: 'users', label: 'User Management', icon: Users, permission: 'users:view', hidden: true },
-    { id: 'roles', label: 'Roles & permissions', icon: ShieldKeyhole, permission: 'roles:view' },
+    { id: 'groups', label: 'Groups', icon: Layers3, path: '/super-admin/groups', permission: 'tenants:view', hidden: true },
+    { id: 'onboarding', label: 'Onboarding', icon: ClipboardList, permission: 'tenants:view', hidden: true },
     { id: 'master-data', label: 'Master Data', icon: Database, hidden: true },
   ] },
   { label: 'Invoice Monitoring', items: [
@@ -15,10 +13,10 @@ export const navigation = [
     { id: 'ap-invoices', label: 'AP Invoices', icon: FileDown, path: '/operations/invoices', direction: 'AP', permission: 'invoices:view-received' },
   ] },
   { label: 'E-invoicing', items: [
-    { id: 'fta-reporting', label: 'FTA Reporting', icon: Landmark, permission: 'fta:view', planned: 'Monitor tax-data submissions and reporting outcomes.' },
-    { id: 'integrations', label: 'Integrations', icon: Cable, permission: 'integrations:manage', planned: 'Manage ERP, API, webhook and SFTP connections.' },
+    { id: 'fta-reporting', label: 'FTA Reporting', icon: Landmark, permission: 'fta:view' },
+    { id: 'integrations', label: 'Integrations', icon: Cable, permission: 'integrations:manage', keywords: ['API', 'API Keys', 'Peppol', 'Webhook', 'ERP', 'SFTP'] },
   ] },
-  { label: 'Tax & Peppol Management', items: [
+  { label: 'Tax & Peppol Management', hidden: true, items: [
     { id: 'tax-profiles', label: 'Tax Profiles', icon: Landmark, permission: 'tenants:view' },
     { id: 'tax-groups', label: 'Tax Groups', icon: Layers3, permission: 'tenants:view' },
     { id: 'go-live', label: 'Go-Live Readiness', icon: ShieldCheck, permission: 'tenants:view' },
@@ -35,18 +33,18 @@ export const navigation = [
   ] },
   { label: 'Billing & Commercial', items: [
     { id: 'billing', label: 'Billing Overview', icon: Wallet, permission: 'billing:view' },
-    { id: 'billing-plans', label: 'Plans Catalogue', icon: Layers3, permission: 'billing:view' },
-    { id: 'billing-subscriptions', label: 'Tenant Subscriptions', icon: ClipboardList, permission: 'billing:view' },
-    { id: 'billing-accounts', label: 'Billing Accounts', icon: Building2, permission: 'billing:view', hidden: true },
-    { id: 'billing-usage', label: 'Usage & Invoice Volume', icon: Gauge, permission: 'billing:view' },
-    { id: 'billing-invoices', label: 'Billing Invoices & Receipts', icon: FileText, permission: 'billing:view', hidden: true },
-    { id: 'billing-payments', label: 'Payment History', icon: Wallet, permission: 'billing:view', hidden: true },
+    { id: 'billing-plans', label: 'Plans & Subscriptions', icon: Layers3, permission: 'billing:view' },
+    { id: 'billing-usage', label: 'Usage & Invoices', icon: Gauge, permission: 'billing:view' },
+  ] },
+  { label: 'Access & Control', items: [
+    { id: 'roles', label: 'Roles & Permissions', icon: ShieldKeyhole, permission: 'roles:view' },
+    { id: 'users', label: 'Users', icon: Users, permission: 'users:view' },
+    { id: 'audit-logs', label: 'Audit Logs', icon: ClipboardList, permission: 'audit:view' },
+    { id: 'settings', label: 'Settings', icon: Settings, permission: 'platform:configure' },
   ] },
   { label: 'Operations', items: [
     { id: 'monitoring', label: 'Monitoring', icon: Activity, permission: 'platform:configure', planned: 'Review service health, incidents and alerts.' },
     { id: 'support-tickets', label: 'Support & Tickets', icon: Headphones, permission: 'support:view', planned: 'Review support requests and ticket history.' },
-    { id: 'audit-logs', label: 'Audit Logs', icon: ClipboardList, permission: 'audit:view', planned: 'Review platform activity and recorded changes.' },
-    { id: 'settings', label: 'Settings', icon: Settings, planned: 'Review platform policies and preferences.' },
   ] },
   { label: 'Legacy', hidden: true, items: [
     { id: 'invoices', label: 'Invoices', icon: FileText },

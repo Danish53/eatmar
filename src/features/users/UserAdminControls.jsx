@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+﻿import { useId, useEffect, useRef } from 'react'
 
 const formatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dubai' })
 export const userDate = (date) => date ? formatter.format(new Date(date)) : '—'
@@ -35,8 +35,9 @@ export async function userFormData(form) {
   return data
 }
 
-export function UserDialog({ title, busy, error, close, submit, label, children, submitDisabled = false, showClose = false, className = '' }) {
+export function UserDialog({ title, busy, error, close, submit, label, children, submitDisabled = false, showClose = false, hideCancel = false, className = '' }) {
   const dialog = useRef(null)
+  const titleId = useId()
   useEffect(() => {
     const element = dialog.current
     element.showModal()
@@ -44,12 +45,12 @@ export function UserDialog({ title, busy, error, close, submit, label, children,
     document.documentElement.style.overflow = 'hidden'
     return () => { element.close(); document.documentElement.style.overflow = overflow }
   }, [])
-  return <dialog ref={dialog} className={'tenant-status-dialog status-change-dialog ' + className} aria-labelledby="user-action-title" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
-    <header className="status-modal-header"><h2 id="user-action-title">{title}</h2>{showClose && <button type="button" className="icon-button" aria-label="Close dialog" disabled={busy} onClick={close}>&times;</button>}</header>
+  return <dialog ref={dialog} className={'tenant-status-dialog status-change-dialog ' + className} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) close() }}>
+    <header className="status-modal-header"><h2 id={titleId}>{title}</h2>{showClose && <button type="button" className="icon-button" aria-label="Close dialog" disabled={busy} onClick={close}>&times;</button>}</header>
     <form className="tenant-form" onSubmit={submit}>
       <fieldset className="user-admin-dialog-fields" disabled={busy}>{children}</fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="tenant-actions"><button type="button" className="tenant-secondary" onClick={close} disabled={busy}>Cancel</button><button type="submit" className="tenant-primary" disabled={busy || submitDisabled}>{busy ? 'Working...' : label}</button></div>
+      <div className="tenant-actions">{!hideCancel && <button type="button" className="tenant-secondary" onClick={close} disabled={busy}>Cancel</button>}<button type="submit" className="tenant-primary" disabled={busy || submitDisabled}>{busy ? 'Working...' : label}</button></div>
     </form>
   </dialog>
 }

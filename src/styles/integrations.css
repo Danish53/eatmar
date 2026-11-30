@@ -1,0 +1,38 @@
+﻿.integration-platform, .integration-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tenant-section-gap, 12px);
+}
+.integration-platform-card {
+  display: flex;
+  align-items: center;
+  gap: var(--tenant-section-gap, 12px);
+}
+.integration-platform-card h2 { margin: 0; }
+.integration-platform-card p { margin: 3px 0 0; }
+.integration-platform-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--surface-accent);
+  color: var(--primary);
+}
+.integration-platform-card p,
+.integration-note,
+.integration-status-note,
+.integration-form .tenant-muted,
+.integration-form .status-warning {
+  font-size: .75rem;
+  line-height: 1.4;
+}
+.integration-note { margin: 0 0 var(--tenant-section-gap, 12px); }
+.integration-table td { overflow-wrap: anywhere; }
+.integration-table th { white-space: nowrap; }
+.integration-status-note { display: block; }
+.integration-record > div { min-width: 0; }
+.integration-record dd { overflow-wrap: anywhere; }
+@media (max-width: 820px) {
+  .integration-platform, .integration-fields { grid-template-columns: minmax(0, 1fr); }
+}

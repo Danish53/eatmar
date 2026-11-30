@@ -9,9 +9,6 @@
 }
 
 .dashboard .panel { border-radius: 8px; box-shadow: none; }
-.dashboard-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; column-gap: 14px; row-gap: 9px; }
-.dashboard-title h1 { color: var(--primary); font-size: 1.375rem; font-weight: 650; letter-spacing: -.03em; line-height: 1.25; }
-.dashboard-title p { margin-top: 3px; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
 .dashboard-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .dashboard-updated { margin-right: 2px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
 .dashboard-updated time { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -58,6 +55,7 @@
 .dashboard .panel-heading a { color: var(--accent); font-size: var(--dashboard-label-size); font-weight: 650; text-decoration: none; text-align: right; }
 .dashboard .panel-heading a:hover { text-decoration: underline; }
 
+.dashboard-chart-caption { margin: -4px 0 7px; color: var(--muted); font-size: var(--dashboard-label-size); }
 .dashboard-legend { display: flex; justify-content: flex-end; gap: 10px; margin: 0 0 7px; color: var(--muted); font-size: var(--dashboard-label-size); }
 .dashboard-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .dashboard-legend i { width: 7px; height: 7px; border-radius: 2px; }
@@ -135,13 +133,9 @@
 .dashboard-invoice-totals :is(th, td) { padding: 4px 6px; }
 .dashboard-invoice-totals tbody th { background: transparent; font-weight: 500; }
 .dashboard-invoice-totals :is(th, td):not(:first-child) { text-align: right; }
-.phase-dashboard { --dashboard-gap: var(--foundation-gap, 12px); }
-.phase-dashboard .dashboard-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.phase-dashboard .dashboard-kpi { min-height: 0; }
-.phase-dashboard .dashboard-kpi-value strong { font-size: 24px; }
+.phase-dashboard { --dashboard-gap: var(--tenant-section-gap, 12px); }
 .phase-dashboard .dashboard-panel { min-width: 0; }
 .phase-dashboard .dashboard-fta-row { grid-template-columns: minmax(120px, 1fr) 24px minmax(40px, 1fr); }
-.phase-dashboard .severity-success { color: #17603b; background: #eaf5ee; }
 .foundation-incomplete { display: block; color: #794a10; margin-top: 3px; }
 .foundation-overview-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .foundation-overview-links a { font-size: 12px; text-decoration: none; background: var(--surface-hover); border-radius: 6px; padding: 6px 9px; color: var(--primary); }
@@ -150,5 +144,3 @@
 .foundation-tenant-summary div, .foundation-health li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--border); padding: 7px 0; font-size: 12px; }
 .foundation-tenant-summary dd { margin: 0; font-weight: 650; }
 .foundation-health li span:last-child { color: var(--muted); }
-@media (max-width: 1100px) { .phase-dashboard .dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 340px) { .phase-dashboard .dashboard-kpis { grid-template-columns: 1fr; } }

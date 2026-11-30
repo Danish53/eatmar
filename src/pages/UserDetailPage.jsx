@@ -1,15 +1,20 @@
-import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+﻿import { useState } from 'react'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import DataTable from '../components/DataTable.jsx'
+import { AccessTabs } from '../features/users/AccessControls.jsx'
+import { PageHeader } from '../components/FoundationUI.jsx'
 import { userRequest } from '../features/users/api.js'
 import { useUserData } from '../features/users/useUserData.js'
-import { UserAvatar, UserDialog, UserStatus, userDate, userFormData, userScope } from '../features/users/UserAdminControls.jsx'
+import TenantPill from '../features/tenants/TenantPill.jsx'
+import { UserDialog, userDate, userFormData, userScope } from '../features/users/UserAdminControls.jsx'
 
-const tabs = [['overview', 'Overview'], ['tenant', 'Tenant Access'], ['security', 'Login & Security']]
+import '../styles/users.css'
+
+const tabs = [['overview', 'Overview'], ['tenant', 'Tenant Access'], ['permissions', 'Roles & Permissions'], ['security', 'Login & Security']]
 const labels = {
-  status: ['Change User Status', 'Confirm Status Change'],
+  status: ['Change User Status', 'Confirm Status Change'], assignment: ['Assign role', 'Save assignment'],
   'resend-invitation': ['Resend Invitation', 'Resend invitation'], 'revoke-invitation': ['Revoke Invitation', 'Revoke invitation'],
-  'force-logout': ['Revoke Active Sessions', 'Revoke all sessions'], 'terminate-session': ['Revoke Session', 'Revoke session'],
 }
 const statusOptions = { Active: [['suspend', 'Suspended']], Suspended: [['reactivate', 'Active']] }
 
@@ -35,11 +40,10 @@ function UserDetail({ id, tenant, tab }) {
   const active = tabs.find(([key]) => key === tab) ?? tabs[0]
   const endpoint = 'users/' + encodeURIComponent(id)
   const { data, error } = useUserData(endpoint + userScope(tenant), revision, id)
-  const { data: secured, error: securityError } = useUserData(data?.capabilities.sessions && active[0] === 'security' ? endpoint + userScope(tenant, { sessions: '1' }) : null, revision)
   const user = data?.user
   const capabilities = data?.capabilities
   const options = (statusOptions[user?.status] ?? []).filter(([key]) => capabilities.actions.includes(key) && (key === 'reactivate' || data.actorId !== id))
-  const open = (type, sessionId) => { setFailure(''); setSelection(''); setDialog({ type, sessionId }) }
+  const open = type => { setFailure(''); setSelection(''); setDialog({ type }) }
   const invitation = capabilities?.invite && user?.status === 'Invited'
 
   async function save(event) {
@@ -51,7 +55,11 @@ function UserDetail({ id, tenant, tab }) {
     setFailure('')
     try {
       const values = await userFormData(form)
-      await userRequest(endpoint + userScope(tenant), { data: { ...values, action: type === 'status' ? selection : type, sessionId: dialog.sessionId } })
+      if (type === 'assignment') {
+        await userRequest('roles/' + encodeURIComponent(values.role) + userScope(tenant), { data: { action: 'replace', userId: id, reason: values.reason } })
+      } else {
+        await userRequest(endpoint + userScope(tenant), { data: { ...values, action: type === 'status' ? selection : type } })
+      }
       setDialog(null)
       setNotice('User record updated.')
       refresh((value) => value + 1)
@@ -64,70 +72,76 @@ function UserDetail({ id, tenant, tab }) {
 
   function content() {
     if (active[0] === 'overview') return <Facts entries={[
-      ['Name', user.name], ['User ID', user.userId], ['Email', user.email], ['Phone', user.phone],
-      ['User type', user.userType], ['Organization', user.organizationName ?? 'Platform'], ['Assigned role', user.role],
-      ['Account status', <UserStatus status={user.status} />], ['Email verification', user.emailVerified ? 'Verified' : 'Unverified'],
-      ['Invitation status', user.invitationStatus], ['Invited by', user.invitedBy], ['Invited', user.invitedAt && userDate(user.invitedAt)],
-      ['Invitation expiry', user.inviteExpires && userDate(user.inviteExpires)], ['Created', user.createdAt && userDate(user.createdAt)], ['Last login', user.lastLogin && userDate(user.lastLogin)],
+      ['User ID', user.userId ?? '—'], ['Name', user.name], ['Email', user.email], ['User Type', user.userType], ['Organization', user.organizationName ?? 'Platform'],
+      ['Assigned Role', user.role ?? '—'], ['Email Verification', user.emailVerified ? 'Verified' : 'Unverified'],
+      ['MFA', user.mfa ?? 'Off'], ['Account Status', <TenantPill value={user.status === 'Invited' ? 'Pending invitation' : user.status} />],
+      ['Last Login', userDate(user.lastLogin)], ['Expiry Date', user.expiry || '—'], ['Created', userDate(user.createdAt)], ['Invited By', user.invitedBy ?? '—'],
     ]} />
-    if (active[0] === 'tenant') return <Facts entries={[
-      ['Assigned tenant', user.organizationName], ['Tenant ID', user.tenantId], ['Company type', data.companyType],
-      ['Unit', user.tenantName !== user.organizationName && tenant ? user.tenantName : undefined],
-      ['Access scope', tenant ? 'Assigned tenant only' : 'Platform'], ['Location access', user.locations?.length ? user.locations.join(', ') : undefined],
-    ]} />
-    if (!capabilities.sessions) return <p className="tenant-muted">Security details are unavailable to this account.</p>
-    if (securityError) return <p className="form-error" role="alert">{securityError}</p>
-    if (!secured?.security) return <p className="tenant-muted" role="status">Loading security details...</p>
-    return <>
-      <Facts entries={[[ 'Last login', user.lastLogin && userDate(user.lastLogin)], ['MFA', user.mfa],
-        ['Email verification', user.emailVerified ? 'Verified' : 'Unverified'],
-        ['Password last updated', secured.security.passwordUpdatedAt && userDate(secured.security.passwordUpdatedAt)],
-        ['Failures in recent history', secured.security.loginHistory.filter(({ outcome }) => outcome === 'Failure').length]]} />
-      <section className="user-admin-section"><h3>Recent sign-ins</h3>
-        {secured.security.loginHistory.length ? <ul>{secured.security.loginHistory.map(({ at, outcome }, index) => <li key={at + index}>{userDate(at)} · {outcome}</li>)}</ul> : <p className="tenant-muted">No sign-ins recorded.</p>}
-      </section>
-      <section className="user-admin-section"><header className="role-detail-header"><h3>Active sessions</h3>
-        {secured.sessions.length > 0 && capabilities.actions.includes('force-logout') && <button type="button" className="tenant-secondary" onClick={() => open('force-logout')}>Revoke all sessions</button>}
-      </header>
-        {secured.sessions.length ? <ul>{secured.sessions.map((session) => <li className="user-session-row" key={session.id}>
-          <span>{session.device || 'Device unavailable'} · Last seen {userDate(session.lastSeen)}</span>
-          {capabilities.actions.includes('terminate-session') && <button type="button" className="tenant-secondary" onClick={() => open('terminate-session', session.id)}>Revoke</button>}
-        </li>)}</ul> : <p className="tenant-muted">No active sessions.</p>}
-      </section>
+    if (active[0] === 'tenant') return <>
+      <Facts entries={[[ 'Access scope', tenant ? 'Assigned tenant only' : 'Platform' ], ...(tenant ? [['Tenant', user.organizationName ?? user.tenantName], ['Tenant ID', tenant]] : [])]} />
+      {tenant && <DataTable className="tenant-table" label="Tenant assignments" emptyMessage="No records yet" rows={data.acrossTenants ?? []} columns={[
+        { id: 'tenant', label: 'Tenant' }, { id: 'tenantId', label: 'Tenant ID' },
+        { id: 'role', label: 'Role', render: row => row.roles.join(', ') || '—' },
+      ]} />}
     </>
+    if (active[0] === 'security') return <>
+      <Facts entries={[[ 'MFA', user.mfa ?? 'Off' ], ['MFA setup', user.mfa === 'On' ? 'Configured' : 'Pending'],
+        ['Last Login', userDate(user.lastLogin)], ['Expiry Date', user.expiry || '—']]} />
+      <h3>Login history</h3>
+      {data.loginHistory === null ? <p>Login history requires security access.</p> : data.loginHistory?.length ? <ul>{data.loginHistory.slice(0, 5).map((entry, index) => <li key={entry.at + index}>{userDate(entry.at)} · {entry.outcome}</li>)}</ul> : <p>No logins yet.</p>}
+    </>
+    const roles = [...new Set((data.assignments ?? []).map(item => item.role).filter(Boolean))]
+    return <div className="user-permissions-layout">
+      <section className="panel tenant-record-content user-permissions-card">
+        <h3>Assigned roles</h3>
+        <p>{roles.join(', ') || 'No role assigned.'}</p>
+      </section>
+      <section className="panel tenant-record-content user-permissions-card">
+        <h3>Effective permissions</h3>
+        {!data.effective?.length && <p className="tenant-muted">{data.effective ? 'No records yet' : 'Effective permissions are unavailable.'}</p>}
+        {data.effective?.map(({ name, items }) => <details className="user-permission-module" key={name}>
+          <summary>
+            <strong>{name}</strong>
+            <span className="tenant-muted">{items.filter(item => item.granted).length} of {items.length} granted</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <DataTable className="tenant-table" label={name + ' permissions'} rows={items} rowKey={item => item.code} emptyMessage="No records yet" columns={[
+            { id: 'label', label: 'Permission', render: item => <>{item.label}{item.reason && <p className="tenant-muted">{item.reason}</p>}</> },
+            { id: 'status', label: 'Status', render: item => <TenantPill value={item.granted ? 'Granted' : 'Denied'} /> },
+          ]} />
+        </details>)}
+      </section>
+    </div>
   }
 
-  return <div className="tenants-view tenant-record">
+  return <div className="tenants-view tenant-record tenant-directory super-tenants">
     <Link className="tenant-back" to={state?.directory ?? '/operations/users'}><ArrowLeft size={15} /> Back to users</Link>
+    {state?.message && <p className="status-warning" role="status">{state.message}</p>}
     {error && <div><p className="form-error" role="alert">{error}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div>}
     {!user && !error && <p className="tenant-message" role="status">Loading user...</p>}
     {user && <>
-      <header className="panel tenant-record-header">
-        <div className="tenant-record-title">
-          <div className="user-admin-identity"><UserAvatar user={user} /><div><h1>{user.name}</h1><p className="tenant-muted">{user.email}</p></div></div>
-          <div className="tenant-actions">
-            {options.length > 0 && <button type="button" className="tenant-primary" onClick={() => open('status')}>Change Status</button>}
-            {invitation && <button type="button" className="tenant-secondary" onClick={() => open('resend-invitation')}>Resend Invitation</button>}
-            {invitation && <button type="button" className="tenant-secondary" onClick={() => open('revoke-invitation')}>Revoke Invitation</button>}
-          </div>
-        </div>
-        <Facts entries={[[ 'User ID', user.userId], ['User type', user.userType], ['Assigned role', user.role], ['Organization', user.organizationName ?? 'Platform'], ['Account status', <UserStatus status={user.status} />]]} />
-      </header>
+      <PageHeader title={user.name} actions={<div className="tenant-actions">
+        {options.length > 0 && <button type="button" className="tenant-primary" onClick={() => open('status')}>Change Status</button>}
+        {capabilities.assign && data.actorId !== id && <button type="button" className="tenant-secondary" onClick={() => open('assignment')}>Assign role</button>}
+        {invitation && <button type="button" className="tenant-secondary" onClick={() => open('resend-invitation')}>Resend Invitation</button>}
+        {invitation && <button type="button" className="tenant-secondary" onClick={() => open('revoke-invitation')}>Revoke Invitation</button>}
+      </div>} />
       {notice && <p className="company-success" role="status">{notice}</p>}
       <section className="panel tenant-record-body">
-        <nav className="tenant-detail-tabs" aria-label="User detail sections">{tabs.map(([key, label]) => <Link key={key} state={state} to={userScope(tenant, { tab: key })} aria-current={active[0] === key ? 'page' : undefined}>{label}</Link>)}</nav>
+        <AccessTabs label="User detail sections" tabs={tabs} active={active[0]} href={key => userScope(tenant, { tab: key })} />
         <div className="tenant-record-content"><h2>{active[1]}</h2>{content()}</div>
       </section>
       {dialog && (!dialog.type.endsWith('-invitation') || invitation) && <UserDialog title={labels[dialog.type][0]} busy={busy} error={failure} submit={save} close={() => setDialog(null)} label={labels[dialog.type][1]}>
         <p className="tenant-muted">{user.name} · {user.email}</p>
+        {dialog.type === 'assignment' && <label>Role<select name="role" required defaultValue=""><option value="">Select role</option>{data.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>}
         {dialog.type === 'status' && <>
-          <div className="status-current">Current status <UserStatus status={user.status} /></div>
+          <div className="status-current">Current status <TenantPill value={user.status} /></div>
           <label>New status<select required value={selection} onChange={(event) => setSelection(event.target.value)}><option value="">Select status</option>{options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           {['suspend', 'deactivate'].includes(selection) && <p className="status-warning">This user will lose access and their current sessions will end.</p>}
         </>}
         {dialog.type === 'resend-invitation' && <p className="tenant-muted">A new link will replace the previous invitation link.</p>}
         {dialog.type === 'revoke-invitation' && <p className="status-warning">The invitation link will become unusable. The user record will remain available.</p>}
-        {(tenant || ['status', 'revoke-invitation'].includes(dialog.type)) && <label>Reason<textarea name="reason" rows={3} maxLength={500} required placeholder="Explain why this action is needed" /></label>}
+        {(tenant || ['status', 'revoke-invitation', 'resend-invitation', 'assignment'].includes(dialog.type)) && <label>Reason<textarea name="reason" rows={3} maxLength={500} required placeholder="Explain why this action is needed" /></label>}
       </UserDialog>}
     </>}
   </div>

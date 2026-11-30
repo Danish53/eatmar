@@ -1,6 +1,6 @@
-export const permissionGroups = [
+﻿export const permissionGroups = [
   ['Dashboard', 'dashboard', ['view']],
-  ['Tenant Management', 'tenants', ['view', 'create', 'edit', 'change-status']],
+  ['Tenant Management', 'tenants', ['view', 'approve', 'edit', 'change-status']],
   ['Invoices', 'invoices', ['view', 'create', 'edit', 'send', 'approve', 'view-received', 'cancel', 'export']],
   ['Users', 'users', ['view', 'create', 'edit', 'manage', 'invite', 'suspend']],
   ['Customers', 'customers', ['view', 'create', 'edit']],
@@ -33,15 +33,3 @@ export const standardRoles = standard.map(([id, scope, name, description, permis
   id, scope, name, description, permissions, system: true, created: '2026-10-01', updated: '2026-11-01',
 }))
 
-export const previewUsers = [
-  { id: 'ahmed', scope: 'tenant', name: 'Ahmed Khan', email: 'ahmed@example.test', organization: 'ABC Holdings' },
-  { id: 'mariam', scope: 'tenant', name: 'Mariam Ali', email: 'mariam@example.test', organization: 'ABC Holdings' },
-  { id: 'layla', scope: 'platform', name: 'Layla Hassan', email: 'layla@example.test', organization: 'ASP Platform' },
-]
-export const previewUnits = ['ABC Trading LLC', 'ABC Technologies LLC', 'ABC Manufacturing LLC']
-export const initialAssignments = [
-  { id: 'a1', userId: 'ahmed', roleId: 'invoice-creator', unit: previewUnits[0], status: 'Active' },
-  { id: 'a2', userId: 'ahmed', roleId: 'invoice-approver', unit: previewUnits[1], status: 'Active' },
-  { id: 'a3', userId: 'ahmed', roleId: 'viewer', unit: previewUnits[2], status: 'Active' },
-  { id: 'a4', userId: 'layla', roleId: 'operations', unit: 'Platform-wide', status: 'Active' },
-]

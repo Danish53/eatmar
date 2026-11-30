@@ -1,3 +1,4 @@
+﻿import InviteGuide from './InviteGuide.jsx'
 import { useState } from 'react'
 import { readManagedAccount, userRequest } from '../users/api.js'
 import { isTenantPreview } from './tenantFlowData.js'
@@ -24,7 +25,7 @@ export default function TenantEnvironmentBanner({ environment }) {
   }
 
   return <aside className="super-tenant-environment">
-    <span>You are in Test environment &mdash; nothing here reaches Peppol or FTA.</span>
+    <span>You are in Test environment &mdash; nothing here reaches Peppol or FTA. <InviteGuide /></span>
     <label>Environment <select value="Test" onChange={change} disabled={!canSwitch || busy}><option>Test</option><option>Live</option></select></label>
     {error && <p className="form-error" role="alert">{error}</p>}
   </aside>

@@ -1,0 +1,3 @@
+﻿.audit-table td:first-child { white-space: nowrap; }
+.audit-actor-email { display: block; }
+.audit-message { white-space: pre-line; overflow-wrap: anywhere; }

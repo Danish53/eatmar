@@ -1,167 +1,166 @@
-import { useState } from 'react'
-import { ArrowLeft, Plus, Search } from 'lucide-react'
+﻿import { useState } from 'react'
+import { ArrowLeft, Eye, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import AuditTable from '../features/users/AuditTable.jsx'
 import DataTable from '../components/DataTable.jsx'
-import { UserDialog } from '../features/users/UserAdminControls.jsx'
+import { PageHeader } from '../components/FoundationUI.jsx'
+import { AccessSearch, AccessTabs } from '../features/users/AccessControls.jsx'
+import { userRequest } from '../features/users/api.js'
+import { useUserData } from '../features/users/useUserData.js'
+import { UserDialog, userDate, userScope } from '../features/users/UserAdminControls.jsx'
 import PermissionAccordion from '../features/users/PermissionAccordion.jsx'
 import PreviewRoleEditor from '../features/users/PreviewRoleEditor.jsx'
-import { initialAssignments, previewUnits, previewUsers, standardRoles } from '../features/users/rolePreviewData.js'
+import TenantPill from '../features/tenants/TenantPill.jsx'
 import '../styles/roles.css'
+import '../styles/tenantDirectory.css'
 
-const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
-const formatDate = (date) => dateFormat.format(new Date(date))
-const scopeLabel = (scope) => scope === 'tenant' ? 'Tenant Role' : 'Platform Role'
-const detailTabs = [['overview', 'Overview'], ['permissions', 'Permissions'], ['users', 'Assigned Users']]
+const scopes = [['platform', 'Platform Roles'], ['tenant', 'Tenant Roles']]
+const details = [['overview', 'Overview'], ['permissions', 'Permissions'], ['users', 'Assigned Users']]
+const searchable = (query, ...values) => values.some(value => String(value ?? '').toLowerCase().includes(query.trim().toLowerCase()))
+const column = (id, label, render) => ({ id, label, render })
 
-function RoleBadge({ role }) {
-  return <span className={'preview-role-badge' + (role.system ? ' is-system' : '')}>{role.system ? 'System' : 'Custom'}</span>
-}
-
-function AssignmentForm({ role, roles, close, save }) {
-  const [userId, setUserId] = useState('')
-  const [error, setError] = useState('')
-  function submit(event) {
-    event.preventDefault()
-    const value = Object.fromEntries(new FormData(event.currentTarget))
-    const failure = save({ ...value, unit: value.unit ?? 'Platform-wide' })
-    if (failure) setError(failure)
-  }
-  return <UserDialog title="Assign Role" busy={false} error={error} close={close} submit={submit} label="Assign Role">
-    <label>User<select name="userId" value={userId} onChange={(event) => setUserId(event.target.value)} required><option value="">Select user</option>{previewUsers.filter((user) => user.scope === role.scope).map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
-    {userId && <p className="tenant-muted">Organization: {previewUsers.find((user) => user.id === userId)?.organization}</p>}
-    {role.scope === 'tenant' && <label>Organizational unit<select name="unit" required><option value="">Select unit</option>{previewUnits.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
-    <label>Assigned role<select name="roleId" defaultValue={role.id} required>{roles.filter((item) => item.scope === role.scope).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <label>Assignment status<select name="status"><option>Active</option><option>Inactive</option></select></label>
-  </UserDialog>
-}
-
-function AssignedUsers({ role, roles, assignments, onAssign }) {
-  const rows = assignments.map((entry) => ({ ...entry, user: previewUsers.find((user) => user.id === entry.userId), role: roles.find((item) => item.id === entry.roleId) }))
-  const visible = rows.filter((entry) => entry.roleId === role.id)
-  const [showGroup, setShowGroup] = useState(false)
-  const columns = [
-    { id: 'name', label: 'User name', render: ({ user }) => user.name },
-    { id: 'email', label: 'Email', render: ({ user }) => user.email },
-    { id: 'organization', label: 'Organization', render: ({ user }) => user.organization },
-    { id: 'unit', label: 'Organizational unit' },
-    { id: 'role', label: 'Assigned role', render: (row) => row.role.name },
-    { id: 'status', label: 'Status' },
-  ]
-  return <div className="preview-assignments">
-    <div className="role-detail-header"><h2>Assigned users</h2><button type="button" className="tenant-primary" onClick={onAssign}>Assign Role</button></div>
-    <DataTable className="tenant-table" label="Assigned users" rows={visible} columns={columns} emptyMessage="No users have this role." />
-    {role.scope === 'tenant' && <>
-      <button type="button" className="tenant-link-button" aria-expanded={showGroup} onClick={() => setShowGroup((value) => !value)}>{showGroup ? 'Hide' : 'View'} assignments across units</button>
-      {showGroup && <DataTable className="tenant-table" label="Assignments across units" rows={rows.filter((entry) => entry.user.scope === 'tenant')} columns={columns} emptyMessage="No assignments across units." />}
-    </>}
-  </div>
+function AssignedUsers({ role, actorId, canRemove, remove }) {
+  const [query, setQuery] = useState('')
+  const rows = role.assignments.map(row => ({ ...row, id: row.userId + ':' + (row.unitId ?? '') }))
+    .filter(row => searchable(query, row.userName, row.email, row.organization, row.unitName))
+  return <>
+    <AccessSearch label="Search users" value={query} change={setQuery} />
+    <DataTable label="Assigned users" className="tenant-table" rows={rows} emptyMessage="No records yet" columns={[
+      column('userName', 'User'), column('email', 'Email'), column('organization', 'Organization'),
+      column('role', 'Role', () => role.name),
+      column('status', 'Status', row => <TenantPill value={row.status === 'Invited' ? 'Pending invitation' : row.status} />),
+      column('mfa', 'MFA', row => row.mfa ?? 'Off'),
+      column('actions', 'Actions', row => canRemove && row.userId !== actorId && <button type="button" className="tenant-link-button" onClick={() => remove(row)}>Remove from role</button>),
+    ]} />
+  </>
 }
 
 export default function RolesPage() {
   const [params, setParams] = useSearchParams()
-  const [roles, setRoles] = useState(standardRoles)
-  const [assignments, setAssignments] = useState(initialAssignments)
+  const [revision, refresh] = useState(0)
   const [query, setQuery] = useState('')
-  const [notice, setNotice] = useState('')
-  const [modal, setModal] = useState(null)
+  const [type, setType] = useState('')
+  const [status, setStatus] = useState('')
+  const [confirmation, confirm] = useState(null)
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
   const scope = params.get('scope') === 'tenant' ? 'tenant' : 'platform'
-  const role = roles.find((item) => item.id === params.get('role'))
+  const selectedTenant = params.get('tenant')
   const mode = params.get('mode')
-  const editing = mode === 'create' || (mode === 'edit' && role && !role.system) || (mode === 'copy' && role)
-  const tab = detailTabs.some(([id]) => id === params.get('tab')) ? params.get('tab') : 'overview'
-  const list = (value = role?.scope ?? scope) => ({ scope: value })
-  const detail = (item, target = 'overview') => ({ scope: item.scope, role: item.id, tab: target })
-  const navigate = (value) => setParams(value)
-  const assignedCount = (id) => new Set(assignments.filter((entry) => entry.roleId === id).map((entry) => entry.userId)).size
-
-  function saveRole(draft) {
-    if (!draft.name) return 'Enter a role name.'
-    if (roles.some((item) => item.scope === draft.scope && item.id !== draft.id && item.name.toLowerCase() === draft.name.toLowerCase())) return 'A role with this name already exists in this scope.'
-    const now = new Date().toISOString()
-    const saved = { ...draft, id: draft.id ?? crypto.randomUUID(), system: false, created: draft.created ?? now, updated: now }
-    setRoles((current) => draft.id ? current.map((item) => item.id === draft.id ? saved : item) : [...current, saved])
-    setQuery('')
-    setNotice(draft.id ? 'Role updated.' : 'Custom role created.')
-    navigate(list(saved.scope))
+  const tab = details.find(([key]) => key === params.get('tab'))?.[0] ?? 'overview'
+  const workspaces = useUserData(scope === 'tenant' || mode ? 'directory?audience=tenant' : null).data?.organizations ?? []
+  const tenant = scope === 'tenant' ? selectedTenant || workspaces[0]?.id || null : null
+  const endpoint = 'roles' + userScope(tenant)
+  const { data, error } = useUserData(scope === 'tenant' && !tenant ? null : endpoint, revision)
+  const role = data?.roles.find(item => item.id === params.get('role'))
+  const capabilities = data?.capabilities ?? {}
+  const editing = mode === 'create' && capabilities.create || mode === 'copy' && role && capabilities.create || mode === 'edit' && role && !role.standard && capabilities.edit
+  const href = values => '?' + new URLSearchParams({ scope, ...(tenant ? { tenant } : {}), ...values })
+  const rolePath = (item, extra) => href({ role: item.id, ...extra })
+  const list = () => setParams({ scope, ...(tenant ? { tenant } : {}) })
+  const filtered = (data?.roles ?? []).filter(item => searchable(query, item.name, item.description) &&
+    (!type || type === (item.standard ? 'System' : 'Custom')) && (!status || item.status === status))
+  const pages = Math.max(1, Math.ceil(filtered.length / 10))
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('page')) || 1)))
+  function goToPage(value) {
+    const next = new URLSearchParams(params)
+    if (value > 1) next.set('page', value)
+    else next.delete('page')
+    setParams(next)
+  }
+  function edit(action, item) {
+    setFailure('')
+    setParams({ scope, ...(tenant ? { tenant } : {}), ...(item ? { role: item.id } : {}), mode: action })
   }
 
-  function saveAssignment(entry) {
-    if (assignments.some((item) => item.userId === entry.userId && item.roleId === entry.roleId && item.unit === entry.unit)) return 'This user already has that role in the selected unit.'
-    setAssignments((current) => [...current, { ...entry, id: crypto.randomUUID() }])
-    const assignedRole = roles.find((item) => item.id === entry.roleId)
-    setModal(null)
-    setNotice('Role assignment saved.')
-    navigate(detail(assignedRole, 'users'))
+  async function saveRole(draft) {
+    try {
+      const id = mode === 'edit' ? role.id : null
+      await userRequest('roles' + (id ? '/' + encodeURIComponent(id) : '') + userScope(draft.scope === 'tenant' ? draft.tenant : null), {
+        data: { name: draft.name, description: draft.description, permissions: draft.permissions, copy: mode === 'copy', reason: draft.reason },
+      })
+      refresh(value => value + 1)
+      setParams({ scope: draft.scope, ...(draft.scope === 'tenant' ? { tenant: draft.tenant } : {}) })
+    } catch (error) { return error.message }
   }
 
-  function removeRole(event) {
+  async function submitChange(event) {
     event.preventDefault()
-    const target = modal?.role
-    if (!target || target.system) return
-    setRoles((current) => current.filter((item) => item.id !== target.id))
-    setAssignments((current) => current.filter((entry) => entry.roleId !== target.id))
-    setModal(null)
-    setNotice('Custom role deleted.')
-    navigate(list(target.scope))
+    if (busy) return
+    const reason = new FormData(event.currentTarget).get('reason')?.trim()
+    if (!reason) return
+    setBusy(true)
+    setFailure('')
+    try {
+      await userRequest('roles/' + encodeURIComponent(role.id) + userScope(tenant), {
+        data: { action: confirmation.action, reason, userId: confirmation.row?.userId, unitId: confirmation.row?.unitId },
+      })
+      if (confirmation.action === 'delete') list()
+      confirm(null)
+      refresh(value => value + 1)
+    } catch (error) { setFailure(error.message) }
+    finally { setBusy(false) }
   }
 
-  const actions = (item) => <div className="tenant-actions preview-role-actions">
-    <Link className="tenant-secondary" to={'?' + new URLSearchParams(detail(item))}>View</Link>
-    {!item.system && <button className="tenant-secondary" type="button" onClick={() => navigate({ ...detail(item), mode: 'edit' })}>Edit</button>}
-    <button className="tenant-secondary" type="button" onClick={() => navigate({ ...detail(item), mode: 'copy' })}>Copy Role</button>
-    {!item.system && <button className="tenant-secondary preview-danger" type="button" onClick={() => setModal({ kind: 'delete', role: item })}>Delete</button>}
-  </div>
+  const open = (action, row) => { setFailure(''); confirm({ action, row }) }
   const columns = [
-    { id: 'name', label: 'Role', render: (item) => <><Link to={'?' + new URLSearchParams(detail(item))}>{item.name}</Link><small className="preview-role-description">{item.description}</small></> },
-    { id: 'system', label: 'Type', render: (item) => <RoleBadge role={item} /> },
-    { id: 'permissions', label: 'Permissions', render: (item) => item.permissions.length },
-    { id: 'users', label: 'Assigned users', render: (item) => assignedCount(item.id) },
-    { id: 'updated', label: 'Last updated', render: (item) => formatDate(item.updated) },
-    { id: 'actions', label: 'Actions', render: actions },
+    column('name', 'Role'), column('type', 'Type', item => item.standard ? 'System' : 'Custom'),
+    column('permissions', 'Permissions', item => item.permissions.length),
+    column('users', 'Assigned users', item => new Set(item.assignments.map(row => row.userId)).size),
+    column('status', 'Status', item => <TenantPill value={item.status ?? 'Active'} />),
+    column('updatedAt', 'Last updated', item => userDate(item.updatedAt ?? item.createdAt)),
+    column('actions', 'Actions', item => <Link className="tenant-row-action" to={rolePath(item)} title="View" aria-label={'View ' + item.name}><Eye size={15} aria-hidden="true" /></Link>),
   ]
-  const filtered = roles.filter((item) => item.scope === scope && (item.name + ' ' + item.description).toLowerCase().includes(query.trim().toLowerCase()))
-
-  return <div className="tenants-view preview-roles">
-    {notice && !editing && <p className="company-success" role="status">{notice}</p>}
-    {editing ? <PreviewRoleEditor key={mode + ':' + (role?.id ?? scope)} initial={
-      mode === 'edit' ? role : mode === 'copy' ? { scope: role.scope, name: role.name + ' Copy', description: role.description, permissions: [...role.permissions] } :
-        { scope, name: '', description: '', permissions: [] }
-    } onSave={saveRole} onCancel={() => navigate(role ? detail(role, tab) : list())} /> : role ?
-      <>
-        <Link className="tenant-back" to={'?' + new URLSearchParams(list())}><ArrowLeft size={16} /> Back to roles</Link>
-        <header className="panel preview-role-panel preview-role-heading">
-          <div><div className="preview-role-title"><h1>{role.name}</h1><RoleBadge role={role} /></div><p className="tenant-muted">{scopeLabel(role.scope)} · {role.permissions.length} permissions · {assignedCount(role.id)} assigned users</p>{role.description && <p>{role.description}</p>}</div>
-          <div className="tenant-actions">
-            {!role.system && <button type="button" className="tenant-secondary" onClick={() => navigate({ ...detail(role, tab), mode: 'edit' })}>Edit Role</button>}
-            <button type="button" className="tenant-primary" onClick={() => navigate({ ...detail(role, tab), mode: 'copy' })}>Copy Role</button>
-          </div>
-        </header>
-        <section className="panel preview-role-detail">
-          <nav className="tenant-detail-tabs" aria-label="Role details">{detailTabs.map(([id, label]) => <Link key={id} aria-current={tab === id ? 'page' : undefined} to={'?' + new URLSearchParams(detail(role, id))}>{label}</Link>)}</nav>
-          <div className="preview-role-panel">
-            {tab === 'overview' && <dl className="tenant-facts">{[
-              ['Role type', scopeLabel(role.scope)], ['Total permissions', role.permissions.length], ['Assigned users', assignedCount(role.id)],
-              ['Created date', formatDate(role.created)], ['Last updated', formatDate(role.updated)],
-            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-            {tab === 'permissions' && <PermissionAccordion key={role.id} selected={role.permissions} />}
-            {tab === 'users' && <AssignedUsers role={role} roles={roles} assignments={assignments} onAssign={() => setModal({ kind: 'assign' })} />}
-          </div>
-        </section>
-      </> :
-      <>
-        <header className="page-heading"><div><h1>Roles & Permissions</h1><p>Manage platform and tenant roles, configure permissions and control access across organizational units.</p></div><button type="button" className="tenant-primary" onClick={() => navigate({ scope, mode: 'create' })}><Plus size={16} /> Create Role</button></header>
-        <section className="panel preview-role-detail">
-          <nav className="tenant-detail-tabs" aria-label="Role scopes">{[['platform', 'Platform Roles'], ['tenant', 'Tenant Roles']].map(([id, label]) => <Link key={id} to={'?' + new URLSearchParams(list(id))} aria-current={scope === id ? 'page' : undefined}>{label}</Link>)}</nav>
-          <div className="preview-role-panel">
-            <label className="preview-role-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search roles" placeholder="Search roles" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-            <DataTable className="tenant-table preview-roles-table" label={scopeLabel(scope) + ' listing'} columns={columns} rows={filtered} onRowClick={(item) => navigate(detail(item))} emptyMessage="No roles match your search." />
-          </div>
-        </section>
-      </>}
-    {modal?.kind === 'assign' && role && <AssignmentForm role={role} roles={roles} close={() => setModal(null)} save={saveAssignment} />}
-    {modal?.kind === 'delete' && <UserDialog title="Delete Custom Role" busy={false} close={() => setModal(null)} submit={removeRole} label="Delete Role">
-      <p><strong>{modal.role.name}</strong> · {assignedCount(modal.role.id)} assigned users</p>
-      <p className="status-warning">This removes the role and its assignments from the preview.</p>
+  return <div className="tenants-view super-tenants tenant-directory">
+    {editing ? <PreviewRoleEditor key={mode + ':' + (role?.id ?? scope)} initial={{
+      id: mode === 'edit' ? role.id : null, scope, tenant: tenant ?? '', name: mode === 'copy' ? role.name + ' Copy' : mode === 'edit' ? role.name : '',
+      description: mode === 'create' ? '' : role?.description ?? '', permissions: mode === 'create' ? [] : [...(role?.permissions ?? [])],
+    }} catalog={data.catalog} workspaces={workspaces} onSave={saveRole} onCancel={list} title={mode === 'copy' ? 'Copy Role' : undefined} /> : role ? <>
+      <Link className="tenant-back" to={href({})}><ArrowLeft size={15} /> Back to roles</Link>
+      <PageHeader title={role.name} actions={<div className="tenant-actions">
+        {capabilities.create && <button type="button" className="tenant-primary" onClick={() => edit('copy', role)}>Copy Role</button>}
+        {!role.standard && capabilities.edit && <>
+          <button type="button" className="tenant-secondary" onClick={() => edit('edit', role)}>Edit Role</button>
+          <button type="button" className="tenant-secondary" onClick={() => open(role.status === 'Active' ? 'deactivate' : 'activate')}>{role.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
+        </>}
+        {!role.standard && !role.assignments.length && capabilities.delete && <button type="button" className="tenant-secondary" onClick={() => open('delete')}>Delete Role</button>}
+      </div>} />
+      <section className="panel tenant-record-body">
+        <AccessTabs label="Role details" tabs={details} active={tab} href={id => rolePath(role, { tab: id })} />
+        <div className="tenant-record-content">
+          {tab === 'overview' && <>
+            <dl className="tenant-facts">{[
+              ['Name', role.name], ['Description', role.description], ['Role type', role.standard ? 'System' : 'Custom'], ['Scope', data.title],
+              ['Permissions count', role.permissions.length], ['Status', <TenantPill value={role.status} />], ['Created', userDate(role.createdAt)],
+              ['Last updated', userDate(role.updatedAt ?? role.createdAt)], ['Assigned users', new Set(role.assignments.map(row => row.userId)).size],
+            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || value === 0 ? value : '—'}</dd></div>)}</dl>
+            {role.standard && <p className="tenant-muted">This is a system role. To customize it, copy it and edit the copy — the original remains unchanged.</p>}
+            <h2>Recent changes</h2>
+            <AuditTable scope="role" label="Recent changes" rows={(role.recentChanges ?? []).slice(0, 5)} emptyMessage="No changes yet." />
+          </>}
+          {tab === 'permissions' && <PermissionAccordion key={role.id} selected={role.permissions} catalog={data.catalog} />}
+          {tab === 'users' && <AssignedUsers key={role.id} role={role} actorId={data.actorId} canRemove={capabilities.assign} remove={row => open('unassign', row)} />}
+        </div>
+      </section>
+    </> : <>
+      <PageHeader title="Roles & Permissions" actions={capabilities.create && <button type="button" className="tenant-primary" onClick={() => edit('create')}><Plus size={15} /> Create Role</button>} />
+      <AccessTabs label="Role scopes" tabs={scopes} active={scope} href={value => '?' + new URLSearchParams({ scope: value })} />
+      <section className="panel tenant-list-panel">
+        <div className="tenant-filters phase-tenant-filters">
+          <AccessSearch label="Search roles" value={query} change={value => { setQuery(value); goToPage(1) }} />
+          {scope === 'tenant' && <label>Tenant<select value={tenant ?? ''} onChange={event => setParams({ scope, tenant: event.target.value })}><option value="">Choose a tenant</option>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
+          <label>Type<select value={type} onChange={event => { setType(event.target.value); goToPage(1) }}><option value="">All types</option><option>System</option><option>Custom</option></select></label>
+          <label>Status<select value={status} onChange={event => { setStatus(event.target.value); goToPage(1) }}><option value="">All</option><option>Active</option><option>Inactive</option></select></label>
+        </div>
+        {error ? <p className="form-error" role="alert">{error}</p> : <DataTable className="tenant-table" label="Roles" rows={filtered.slice((page - 1) * 10, page * 10)} columns={columns} emptyMessage="No records yet" />}
+        {data && <footer className="tenant-pagination"><span>{filtered.length} records · Page {page} of {pages}</span><div>
+          <button type="button" disabled={page <= 1} onClick={() => goToPage(page - 1)}>Previous</button>
+          <button type="button" disabled={page >= pages} onClick={() => goToPage(page + 1)}>Next</button>
+        </div></footer>}
+      </section>
+    </>}
+    {confirmation && <UserDialog title={confirmation.action === 'unassign' ? 'Remove from role' : 'Confirm role change'} label="Confirm" showClose close={() => confirm(null)} busy={busy} error={failure} submit={submitChange}>
+      <p>{confirmation.row?.userName ?? role.name}</p><label>Reason<textarea name="reason" required maxLength={500} rows={3} /></label>
     </UserDialog>}
   </div>
 }

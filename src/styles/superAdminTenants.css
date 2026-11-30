@@ -1,4 +1,4 @@
-
+﻿
 .super-tenant-search { display: block; width: min(100%, 390px); margin-bottom: 8px; }
 .super-tenant-row-name { display: grid; gap: 3px; }
 .tenant-table .super-tenant-row-name .tenant-actions { gap: 4px 9px; flex-wrap: wrap; font-size: .75rem; }
@@ -6,10 +6,10 @@
 .tenant-skeleton { display: inline-block; width: clamp(45px, 8vw, 95px); height: 11px; border-radius: 4px; background: var(--surface-accent); vertical-align: middle; }
 .tenant-status[class*="tenant-pill-"] { background: #eef0f3; color: #424958; }
 .tenant-status.tenant-pill-in-onboarding { background: #e7f1ff; color: #204d87; }
-.tenant-status.tenant-pill-pending-approval, .tenant-status.tenant-pill-pending { background: #fff4de; color: #745216; }
-.tenant-status.tenant-pill-active, .tenant-status.tenant-pill-delivered, .tenant-status.tenant-pill-reported, .tenant-status.tenant-pill-published { background: #e4f5ed; color: #176747; }
-.tenant-status.tenant-pill-suspended, .tenant-status.tenant-pill-failed, .tenant-status.tenant-pill-rejected, .tenant-status.tenant-pill-revoked { background: #ffedf0; color: #a22038; }
-.tenant-status.tenant-pill-archived { background: #4b4f5b; color: white; }
+.tenant-status.tenant-pill-reporting, .tenant-status.tenant-pill-testing, .tenant-status.tenant-pill-pending-invitation, .tenant-status.tenant-pill-pending-approval, .tenant-status.tenant-pill-pending, .tenant-status.tenant-pill-trial, .tenant-status.tenant-pill-past-due, .tenant-status.tenant-pill-near-limit { background: #fff4de; color: #745216; }
+.tenant-status.tenant-pill-granted, .tenant-status.tenant-pill-success, .tenant-status.tenant-pill-confirmed, .tenant-status.tenant-pill-connected, .tenant-status.tenant-pill-active, .tenant-status.tenant-pill-delivered, .tenant-status.tenant-pill-reported, .tenant-status.tenant-pill-published, .tenant-status.tenant-pill-paid, .tenant-status.tenant-pill-within-limits { background: #e4f5ed; color: #176747; }
+.tenant-status.tenant-pill-denied, .tenant-status.tenant-pill-suspended, .tenant-status.tenant-pill-failed, .tenant-status.tenant-pill-rejected, .tenant-status.tenant-pill-revoked, .tenant-status.tenant-pill-overdue, .tenant-status.tenant-pill-cancelled, .tenant-status.tenant-pill-over-limit { background: #ffedf0; color: #a22038; }
+.tenant-status.tenant-pill-withdrawn, .tenant-status.tenant-pill-archived { background: #4b4f5b; color: white; }
 .super-tenant-detail-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .super-tenant-detail-content > .tenant-primary, .super-tenant-detail-content > .tenant-secondary { justify-self: start; }
 .super-tenant-detail-content .table-scroll { width: 100%; scrollbar-width: thin; }
@@ -27,6 +27,8 @@
 .business-onboarding-stepper ol { grid-template-columns: repeat(7, minmax(96px, 1fr)); }
 .tenant-record .tenant-audit { overflow-wrap: anywhere; }
 .super-tenant-environment { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 7px 9px; border: 1px solid #ead5ad; border-radius: 6px; background: #fff8e8; color: #694615; font-size: .8rem; }
+.main-content { --tenant-section-gap: 12px; }
+.main-content > .super-tenant-environment { margin-bottom: var(--tenant-section-gap); }
 .super-tenant-environment label { display: flex; align-items: center; gap: 4px; }
 .super-tenant-environment select { width: auto; }
 @media (max-width: 600px) {

@@ -1,4 +1,4 @@
-import { previewFixtures } from '../../app/previewMode.js'
+﻿import { previewFixtures } from '../../app/previewMode.js'
 import { useState } from 'react'
 import { AlertTriangle, ArrowLeft } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
@@ -6,7 +6,9 @@ import DataTable from '../../components/DataTable.jsx'
 import { PageHeader, PageState } from '../../components/FoundationUI.jsx'
 import { messageKey, peppolPath } from '../peppol/operationsModel.js'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import { canInspect, canRetryPreview, datePart, ftaIncomplete, labels, list, mask, normalized, text } from './invoiceMonitoring.js'
+import FtaReportingDetails from './FtaReportingDetails.jsx'
+import { ftaRetryAllowed } from './ftaModel.js'
+import { canInspect, datePart, ftaIncomplete, labels, list, mask, normalized, text } from './invoiceMonitoring.js'
 import { invoiceTrackingHistory, invoiceTrackingStages } from './invoiceTracking.js'
 
 const tabs = [
@@ -19,14 +21,14 @@ function Facts({ items }) {
   return <dl className="tenant-facts invoice-evidence-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value === '' || value == null ? 'Unavailable' : value}</dd></div>)}</dl>
 }
 export function StatusBadge({ value }) {
-  const positive = ['delivered','received','reported','acknowledged','passed'].includes(normalized(value))
+  const positive = ['delivered','received','confirmed','acknowledged','passed'].includes(normalized(value))
   const negative = ['failed','rejected','quarantined','ambiguous','unresolved','exception'].includes(normalized(value))
   const pending = ['pending','submitted','queued','retry pending','processing','needs review'].includes(normalized(value))
   return <span className={'invoice-badge is-' + (negative ? 'negative' : positive ? 'positive' : pending ? 'pending' : 'neutral')}>{text(value) || 'Unavailable'}</span>
 }
 export function InvoiceAttention({ row }) {
   if (row.unresolved) return <p className="invoice-warning is-error"><AlertTriangle size={15} aria-hidden="true" /> Receiving entity unresolved. Review the routing exception.</p>
-  if (ftaIncomplete(row)) return <p className="invoice-warning"><AlertTriangle size={15} aria-hidden="true" /> {row.reporting ? 'Delivered · FTA reporting incomplete' : 'Delivered · FTA reporting status unavailable'}</p>
+  if (ftaIncomplete(row)) return <p className="invoice-warning"><AlertTriangle size={15} aria-hidden="true" /> Invoice incomplete — FTA reporting pending</p>
   return null
 }
 function EvidenceTable({ records, columns, label, empty }) {
@@ -121,6 +123,9 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
   const { state } = useLocation()
   const [confirm,setConfirm] = useState(false)
   const [notice,setNotice] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [failure,setFailure] = useState('')
+  const retryAllowed = canInspect(account,preview,'fta:retry') && ftaRetryAllowed(row,preview)
   const tab = tabs.some(([id])=>id===params.get('tab')) ? params.get('tab') : 'summary'
   const sent = row.direction==='AR'
   const available = !detailPermissions[tab] || canInspect(account,preview,detailPermissions[tab])
@@ -174,17 +179,14 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
         {preview && previewFixtures && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to={peppolPath('as4-messages',row.transport.environment,messageKey(row.tenantId,row.id,row.transport.id))}>View AS4 / MDN monitor</Link>}
         {!sent && <EvidenceTable label="ERP delivery events" records={row.erpDeliveryHistory} columns={eventColumns} empty="No ERP delivery evidence is available." />}
       </>
-      case 'fta': return <>
-        <Facts items={[[ 'Reporting status',<StatusBadge value={text(row.reporting)} />],['Submission reference',row.reportingEvidence?.reference ?? row.ftaReference],...field(row.reportingEvidence,[['submittedAt','Submission timestamp'],['responseStatus','Authority response status'],['acknowledgement','Acknowledgement status'],['responseAt','Response timestamp'],['errorCode','Error code'],['safeDetails','Error details'],['evidence','Reporting evidence']])]} />
-        <EvidenceTable label="FTA reporting events" records={row.reportingEvidence?.events} columns={eventColumns} empty="No FTA event history is available." />
-      </>
+      case 'fta': return <FtaReportingDetails row={row} />
       case 'logs': return <Logs row={row} />
       case 'retries': return <EvidenceTable label="Retry history" records={row.retryHistory} columns={retryColumns} empty="No retry attempts are recorded." />
       case 'audit': return <Events events={row.auditEvents ?? row.events} />
       default: return null
     }
   }
-  return <div className="tenants-view tenant-record super-tenants invoice-evidence">
+  return <div className="tenants-view tenant-record tenant-directory super-tenants invoice-evidence">
     <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to {row.direction} invoices</Link>
     <section className="panel tenant-record-header invoice-evidence-header">
       <div className="tenant-record-title invoice-evidence-title">
@@ -197,18 +199,21 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
     </section>
     {notice && <p role="status" className="company-success">{notice}</p>}
     <section className="panel tenant-record-body">
-      <nav className="tenant-detail-tabs invoice-tabs" aria-label="Invoice evidence sections">{tabs.map(([id,label])=><button type="button" key={id} aria-current={tab===id?'page':undefined} onClick={()=>changeTab(id)}>{label}</button>)}</nav>
+      <nav className="tenant-detail-tabs super-tenant-tabs invoice-tabs" aria-label="Invoice evidence sections">{tabs.map(([id,label])=><button type="button" key={id} aria-current={tab===id?'page':undefined} onClick={()=>changeTab(id)}>{label}</button>)}</nav>
+      <label className="super-tenant-mobile-tabs">Invoice evidence section<select value={tab} onChange={event=>changeTab(event.target.value)}>{tabs.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <div className="tenant-record-content invoice-evidence-content"><div className="phase-tenant-toolbar">
         <h2>{tabs.find(([id])=>id===tab)?.[1]}</h2>
-        {tab==='fta' && canRetryPreview(row,preview) && <button type="button" className="tenant-secondary" onClick={()=>setConfirm(true)}>Retry FTA reporting</button>}
+        {tab==='fta' && retryAllowed && <button type="button" className="tenant-secondary" onClick={()=>{setFailure('');setConfirm(true)}}>Retry FTA reporting</button>}
       </div>{content()}</div>
     </section>
-    {confirm && <UserDialog title="Retry FTA reporting" label="Record preview retry" showClose close={()=>setConfirm(false)} submit={(event)=>{
+    {confirm && <UserDialog title="Retry FTA reporting" label="Retry reporting" showClose busy={busy} error={failure} close={()=>setConfirm(false)} submit={async (event)=>{
       event.preventDefault()
       const reason = text(new FormData(event.currentTarget).get('reason')).trim()
-      if (!reason || !canRetryPreview(row,preview)) return
-      const recorded = retry(row,reason)
-      setConfirm(false);setNotice(recorded ? 'FTA retry recorded in this browser.' : 'The preview retry could not be recorded.')
+      if (!reason || !retryAllowed || busy) return
+      setBusy(true)
+      try { const message = await retry(row,reason);setConfirm(false);setNotice(message) }
+      catch (problem) { setFailure(problem.message) }
+      finally { setBusy(false) }
     }}>
       <p>Tax-data retry for {row.number} · {row.originalTransactionRef}</p>
       <label>Reason<textarea name="reason" required maxLength={240} rows={3} /></label>

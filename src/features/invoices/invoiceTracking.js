@@ -1,3 +1,4 @@
+﻿import { invalidC3 } from './ftaModel.js'
 import { list, normalized, text } from './invoiceMonitoring.js'
 
 function latestEvent(events, name, status) {
@@ -33,9 +34,9 @@ export function invoiceTrackingStages(row, { audit, peppol, fta }) {
   const sent = row.direction === 'AR'
   const events = audit ? [...list(row.events), ...list(row.auditEvents)] : []
   const transport = peppol ? row.transport : undefined
-  const reporting = fta ? row.reportingEvidence : undefined
+  const reporting = fta && !invalidC3(row) ? row.reportingEvidence : undefined
   const transportEvents = [...list(transport?.events), ...(peppol ? events : [])]
-  const reportingEvents = [...list(reporting?.events), ...(fta ? events : [])]
+  const reportingEvents = [...list(reporting?.events), ...(fta && !invalidC3(row) ? events : [])]
 
   const intake = sent
     ? stage('Invoice intake', row.business, { at: row.createdAt, reference: row.originalTransactionRef }, latestEvent(events, /^invoice (created|submitted|accepted)/i))

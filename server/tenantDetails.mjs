@@ -1,4 +1,7 @@
-﻿import { auditContext } from './securityAudit.mjs'
+﻿import { platformSettings } from './platformSettings.mjs'
+import { inviteDuration } from '../src/features/users/platformSettingsModel.js'
+import { changedFields } from '../src/features/users/auditModel.js'
+import { auditContext } from './securityAudit.mjs'
 import { randomUUID } from 'node:crypto'
 import { demoApprover, emirates, emirateCodes, legalTypes } from '../src/features/tenants/model.js'
 
@@ -22,17 +25,18 @@ export function validateRegistration(data) {
 }
 
 export function addEvent(tenant, action, before, after, reason = '') {
-  const { actor, actorId, actorRole, requestId } = auditContext()
+  if (!changedFields(before, after).length) return
+  const { actor, actorEmail, actorId, actorRole, requestId } = auditContext()
   tenant.audit.unshift(Object.freeze({
     id: randomUUID(), action, before: structuredClone(before), after: structuredClone(after), reason,
-    actor: actor ?? demoApprover, actorId, actorRole, requestId, resourceId: tenant.id, at: new Date().toISOString(),
+    actor, actorEmail, actorId, actorRole, requestId, resourceId: tenant.id, at: new Date().toISOString(),
   }))
 }
 
 export function issueInvite(tenant, resend = false) {
   const previous = tenant.adminInvite
   if (resend && (tenant.status === 'Archived' || previous?.status !== 'Pending')) throw new Error('Only pending invitations for non-archived tenants can be resent.')
-  tenant.adminInvite = { email: previous?.email ?? tenant.adminEmail, status: 'Pending', expires: new Date(Date.now() + 7 * 86_400_000).toISOString() }
+  tenant.adminInvite = { email: previous?.email ?? tenant.adminEmail, status: 'Pending', expires: new Date(Date.now() + inviteDuration(platformSettings())).toISOString() }
   addEvent(tenant, resend ? 'Invite resent' : 'Invite issued', previous ?? null, tenant.adminInvite)
 }
 

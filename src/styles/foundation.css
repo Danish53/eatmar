@@ -9,15 +9,43 @@
 .foundation-notifications h2 { margin: 0 0 8px; font-size: 14px; }
 .foundation-notifications p { margin: 0; font-size: 13px; }
 .foundation-profile-link { display: flex; align-items: center; gap: 9px; padding: 9px 12px; }
-.foundation-search-results { margin: 0; padding: 0; list-style: none; max-height: min(40vh, 280px); overflow: auto; }
-.foundation-search-results a { display: block; padding: 8px; border-radius: 5px; }
+.foundation-search-results { margin: 0; padding: 0; list-style: none; max-height: min(34vh, 240px); overflow: auto; }
+.foundation-search-results a { display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 7px; text-decoration: none; }
 .foundation-notifications h2 { color: var(--foundation-info); }
-.foundation-search-results a:hover { background: #f4eff9; }
+.foundation-search-results a:hover, .foundation-search-results a:focus-visible { background: var(--surface-accent); }
 .foundation-denied { max-width: 720px; margin: 28px auto; padding: 0 16px; }
+.workspace-search-dialog { width: min(520px, calc(100vw - 28px)); padding: 18px; overflow: hidden; }
+.workspace-search-dialog .status-modal-header { align-items: center; padding-bottom: 10px; }
+.workspace-search-dialog .status-modal-header h2 { font-size: 1.05rem; }
+.workspace-search-dialog .tenant-form { margin-top: 12px; }
+.workspace-search-dialog .tenant-actions { display: none; }
+.workspace-search-dialog .user-admin-dialog-fields { gap: 9px; }
+.workspace-search-label { display: grid; gap: 6px; color: var(--primary); font-size: .8125rem; font-weight: 600; }
+.workspace-search-input { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border: 1px solid var(--field-border); border-radius: 8px; color: var(--muted); background: #fff; }
+.workspace-search-input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px #9761d126; }
+.workspace-search-input input { width: 100%; min-width: 0; padding: 10px 0; border: 0; outline: 0; color: var(--text); background: transparent; }
+.workspace-search-caption { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.workspace-search-results a > svg { margin-left: auto; color: var(--muted); transition: transform 140ms ease; }
+.workspace-search-results a:hover > svg { color: var(--accent); transform: translateX(2px); }
+.workspace-search-result-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; color: var(--primary); background: var(--surface-accent); }
+.workspace-search-result-label { display: grid; gap: 2px; color: var(--text); font-size: .875rem; font-weight: 600; }
+.workspace-search-result-label small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.workspace-search-empty { display: flex; align-items: center; gap: 8px; padding: 12px 4px; color: var(--muted); font-size: .8125rem; }
+.workspace-search-empty svg { flex: none; color: var(--accent); }
+.foundation-coming-soon { display: flex; align-items: flex-start; gap: 18px; max-width: 820px; padding: clamp(20px, 4vw, 36px); border-color: #e6dcef; background: linear-gradient(135deg, #fff 0%, var(--surface-accent) 100%); }
+.foundation-coming-soon-icon { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border-radius: 15px; color: var(--primary); background: #fff; box-shadow: 0 4px 16px #27074612; }
+.foundation-coming-soon-content { display: grid; justify-items: start; gap: 10px; }
+.foundation-coming-soon-badge { padding: 4px 9px; border: 1px solid #dfcde9; border-radius: 999px; color: var(--primary); background: #fff; font-size: .75rem; font-weight: 650; }
+.foundation-coming-soon-content h2 { color: var(--primary); font-size: clamp(1.15rem, 3vw, 1.45rem); letter-spacing: -.02em; }
+.foundation-coming-soon-content p { max-width: 56ch; color: var(--text); font-size: .875rem; line-height: 1.55; }
+.foundation-coming-soon-content .foundation-coming-soon-note { color: var(--muted); font-size: .8125rem; }
+.foundation-coming-soon-content .tenant-secondary { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
 @media (max-width: 600px) {
   .foundation-top-actions { gap: 1px; }
   .foundation-top-actions > .icon-button { width: 30px; }
   .breadcrumb > a { display: none; }
   .breadcrumb > svg { display: none; }
   .breadcrumb .current-crumb { overflow: hidden; text-overflow: ellipsis; }
+  .foundation-coming-soon { gap: 12px; padding: 18px; }
+  .foundation-coming-soon-icon { width: 42px; height: 42px; border-radius: 12px; }
 }

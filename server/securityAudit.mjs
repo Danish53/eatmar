@@ -9,6 +9,7 @@ export function bindAuditActor(actor) {
   if (context && actor) {
     context.actorId = actor.id
     context.actor = actor.name
+    context.actorEmail = actor.email
     context.actorRole = actor.role
     context.tenantId = actor.tenantId
   }

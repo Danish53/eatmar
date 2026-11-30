@@ -1,7 +1,8 @@
 ﻿import { auditRequest, bindAuditActor, bindAuditTenant, listSecurityEvents } from './securityAudit.mjs'
 import { requirePermission, userManagementActor } from './roles.mjs'
+import { platformSettings } from './platformSettings.mjs'
 import { randomUUID } from 'node:crypto'
-import { acceptInvitation, accountSummary, authenticate, beginInvitation, changeUser, inviteUser, listRoleProfiles, listUserDirectory, listUsers, manageRole, previewSession, refreshMfa, requireRecentMfa, resendUserInvitation, revokeUserInvitation, revokeSession, signInUser, userDetails, userHistory, userOverview } from './userStore.mjs'
+import { acceptInvitation, accountSummary, auditDirectory, authenticate, beginInvitation, changeUser, inviteUser, listRoleProfiles, listUserDirectory, listUsers, managePlatformSettings, manageRole, previewSession, refreshMfa, requireRecentMfa, resendUserInvitation, revokeUserInvitation, revokeSession, signInUser, tenantAuditRows, userDetails, userHistory, userOverview } from './userStore.mjs'
 
 export const serverInstance = randomUUID()
 
@@ -64,6 +65,20 @@ async function handle(request, response, next, allowPreview) {
       bindAuditTenant(tenantId)
       if (post && route === 'step-up') return send(response, 200, await refreshMfa(token, actor, await read(request)))
     if (get && route === 'session') return send(response, 200, accountSummary(actor))
+      if (get && route === 'platform-settings/policy') {
+        const { platform, security, billing } = platformSettings()
+        const { name } = platform
+        const { inviteHours } = security
+        const { usageAllowance, usageReset, graceDays } = billing
+        return send(response, 200, { platform: { name }, security: { inviteHours }, billing: { usageAllowance, usageReset, graceDays } })
+      }
+      if (get && route === 'platform-settings') return send(response, 200, managePlatformSettings(actor))
+      if (post && route === 'platform-settings') {
+        const { section, values } = await read(request)
+        requirePermission(actor, null, 'platform:configure')
+        requireRecentMfa(token, actor)
+        return send(response, 200, managePlatformSettings(actor, section, values))
+      }
       if (get && route === 'overview') return send(response, 200, userOverview(actor))
       if (get && route === 'security-events') {
         requirePermission(actor, null, 'security:view')
@@ -77,6 +92,15 @@ async function handle(request, response, next, allowPreview) {
           (typeof data.reason !== 'string' || !data.reason.trim() || data.reason.length > 500)) {
           throw new Error('Enter a reason for this cross-tenant user administration action.')
         }
+      }
+      if (get && route === 'audit-logs/tenant') return send(response, 200, tenantAuditRows(actor, tenantId))
+      if (get && route === 'audit-logs') return send(response, 200, auditDirectory(actor, searchParams))
+      if (post && route === 'audit-logs/export') {
+        const data = await read(request)
+        requireRecentMfa(token, actor)
+        const keys = ['category', 'action', 'tenant', 'result', 'range', 'from', 'to', 'q']
+        const filters = new URLSearchParams(keys.filter(key => typeof data[key] === 'string').map(key => [key, data[key]]))
+        return send(response, 200, auditDirectory(actor, filters, true))
       }
       if (get && route === 'audit') return send(response, 200, userHistory(actor, tenantId, searchParams.get('user')))
       if (get && route === 'roles') return send(response, 200, listRoleProfiles(actor, tenantId))
@@ -92,7 +116,6 @@ async function handle(request, response, next, allowPreview) {
       if (get && route === 'users') return send(response, 200, listUsers(actor, tenantId, searchParams))
       if (post && route === 'users') {
         const data = await read(request, 100000)
-        writeReason(data)
         if (!authenticate(token)) return send(response, 401, { error: 'Your session ended. Sign in again.', serverInstance })
         requireRecentMfa(token, actor)
         return send(response, 201, await inviteUser(actor, tenantId, data))
@@ -110,7 +133,7 @@ async function handle(request, response, next, allowPreview) {
       }
       return send(response, 404, { error: 'Operation not found.' })
     } catch (error) {
-      return send(response, error.status ?? 400, { error: error.message, code: error.code })
+      return send(response, error.status ?? 400, { error: error.message, code: error.code, existingUser: error.existingUser })
     }
   })
 }

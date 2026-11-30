@@ -200,10 +200,10 @@
 .tenant-record .tenant-facts dd { margin-top: 2px; font-size: .875rem; font-weight: 550; }
 .tenant-record-notice { margin-block: 10px; }
 .tenant-detail-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding-inline: 8px; border-bottom: 1px solid var(--border); }
-.tenant-detail-tabs a { flex: none; padding: 10px 8px 8px; color: var(--muted); text-decoration: none; font-size: .8125rem; border-bottom: 2px solid transparent; }
-.tenant-detail-tabs a[aria-current] { border-color: var(--accent); color: var(--primary); font-weight: 650; }
-.tenant-detail-tabs a:hover { background: var(--surface-hover); color: var(--primary); }
-.tenant-detail-tabs a:focus-visible { outline-offset: -3px; }
+.tenant-detail-tabs :is(a, button) { flex: none; padding: 10px 8px 8px; color: var(--muted); text-decoration: none; font-size: .8125rem; border-bottom: 2px solid transparent; }
+.tenant-detail-tabs :is(a, button)[aria-current] { border-color: var(--accent); color: var(--primary); font-weight: 650; }
+.tenant-detail-tabs :is(a, button):hover { background: var(--surface-hover); color: var(--primary); }
+.tenant-detail-tabs :is(a, button):focus-visible { outline-offset: -3px; }
 .tenant-record-content { padding: 13px 14px 15px; }
 .tenant-record-content h2 { margin-bottom: 8px; color: var(--primary); font-size: 1rem; }
 .tenant-record-content .tenant-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 2px 14px; }

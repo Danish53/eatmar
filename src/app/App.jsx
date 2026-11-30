@@ -10,12 +10,10 @@ import { clearUserSession, readManagedAccount, storeManagedSession, storePreview
 import ConfirmIdentityDialog from '../features/users/ConfirmIdentityDialog.jsx'
 
 import { workspaceRoutes, WorkspaceAccess } from './workspaceRoutes.jsx'
-import { navigationItems } from './navigation.js'
 import FoundationPage from '../pages/FoundationPage.jsx'
 import PasswordRecoveryPage from '../pages/PasswordRecoveryPage.jsx'
 import { staticPreview } from './previewMode.js'
 
-const settings = navigationItems.find(({ id }) => id === 'settings')
 const sessionKey = 'asp-demo-session'
 
 export default function App() {
@@ -97,7 +95,7 @@ export default function App() {
         <Route path="/onboarding/:tenantId" element={<TenantOnboardingPage account={account} />} />
         <Route element={account?.tenantId ? <FoundationPage denied account={account} /> : signedIn ? <AdminLayout onSignOut={signOut} account={account} /> : <Navigate to="/login" replace />}>
           <Route element={<WorkspaceAccess account={account} />}>
-            {workspaceRoutes.map(([path, element]) => <Route key={path} path={path} element={path === '/operations/settings' ? <FoundationPage item={settings} account={account} /> : element} />)}
+            {workspaceRoutes.map(([path, element]) => <Route key={path} path={path} element={element} />)}
           </Route>
           <Route path="/unauthorized" element={<FoundationPage denied account={account} />} />
           <Route path="*" element={<FoundationPage missing account={account} />} />

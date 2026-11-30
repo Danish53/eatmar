@@ -1,19 +1,35 @@
+﻿import { platformDefaults } from '../users/platformSettingsModel.js'
+
 export const billingModules = [
-  ['billing','Billing Overview'], ['billing-plans','Plans Catalogue'], ['billing-subscriptions','Tenant Subscriptions'],
-  ['billing-accounts','Billing Accounts'], ['billing-usage','Usage & Invoice Volume'],
-  ['billing-invoices','Billing Invoices & Receipts'], ['billing-payments','Payment History'],
+  ['billing','Billing Overview'], ['billing-plans','Plans & Subscriptions'], ['billing-usage','Usage & Invoices'],
 ]
-export const billingUrl = (module,id) => '/operations/' + module + (id ? '/' + encodeURIComponent(id) : '')
-export const subscriptions = ['Trial','Active','Past Due','Suspended','Cancelled','Expired']
+export const billingTabs = {
+  'billing-plans': [['plans', 'Plans'], ['subscriptions', 'Subscriptions']],
+  'billing-usage': [['usage', 'Usage'], ['invoices', 'ASP Invoices'], ['payments', 'Payments']],
+}
+export const legacyBilling = {
+  'billing-subscriptions': ['billing-plans', 'subscriptions'],
+  'billing-accounts': ['billing-plans', 'subscriptions'],
+  'billing-invoices': ['billing-usage', 'invoices'],
+  'billing-payments': ['billing-usage', 'payments'],
+}
+export function billingUrl(module, id, query) {
+  const [page, section] = legacyBilling[module] ?? [module]
+  const params = new URLSearchParams(query)
+  if (section) params.set('section', section)
+  return '/operations/' + page + (id ? '/' + encodeURIComponent(id) : '') + (params.size ? '?' + params : '')
+}
+
+export const subscriptions = ['Trial','Active','Past due','Suspended','Cancelled']
 export const models = ['Group Billing','Individual Billing']
 export const cycles = ['Monthly','Yearly']
-export const features = ['ASP Portal','ERP integration','API access','SFTP','Advanced reporting']
+export const features = ['ASP Portal','API access','ERP integration','SFTP','Advanced reporting']
 export const limits = [
   ['users','Maximum users'], ['entities','Maximum legal entities'], ['invoices','Monthly invoice volume'],
   ['api','API quota'], ['storage','Storage limit (GB)'],
 ]
 export const date = value => typeof value==='string' ? value.slice(0,10) : ''
-export const money = (amount,currency='AED') => new Intl.NumberFormat('en-AE',{style:'currency',currency}).format(amount)
+export const money = (amount,currency='AED',options={}) => new Intl.NumberFormat('en-AE',{style:'currency',currency,...options}).format(amount)
 export const label = row => row?.legalName ?? row?.name ?? 'Unavailable'
 export const record = (rows,id) => rows.find(row=>row.id===id)
 export const accountName = (data,id) => record(data.accounts,id)?.name ?? 'Unavailable'
@@ -31,14 +47,70 @@ export const endDate = (value, cycle) => {
 
 export const monthlyRate = (subscription,plan) => (subscription?.rate ?? plan?.price ?? 0)/((subscription?.cycle ?? plan?.cycle)==='Yearly'?12:1)
 
+export function subscriptionTargets(status) {
+  if (status === 'Cancelled') return []
+  return ['Active', 'Past due'].includes(status) ? ['Suspended', 'Cancelled'] : ['Cancelled']
+}
+
 export function subscriptionActions(subscription) {
-  return ({
-    Trial:['Change plan','Extend trial','Renew subscription','Suspend subscription','Cancel subscription'],
-    Active:['Change plan','Renew subscription','Suspend subscription','Cancel subscription'],
-    'Past Due':['Change plan','Renew subscription','Suspend subscription','Cancel subscription'],
-    Suspended:['Reactivate subscription','Cancel subscription'],
-    Expired:['Renew subscription','Cancel subscription'], Cancelled:[],
-  })[subscription.status] ?? []
+  if (subscription.status === 'Cancelled') return []
+  return [...(['Trial', 'Active', 'Past due'].includes(subscription.status) ? ['Change plan'] : []), 'Update subscription']
+}
+
+export function commercialSnapshot(data, today = date(new Date().toISOString()), graceDays = platformDefaults.billing.graceDays) {
+  const invoices = data.invoices.map(row => ({
+    ...row, status: ['Paid', 'Draft', 'Overdue'].includes(row.status) ? row.status : row.due && row.due < today ? 'Overdue' : 'Draft',
+  }))
+  const subscriptions = data.subscriptions.map(row => {
+    let status = row.status === 'Past Due' ? 'Past due' : row.status === 'Expired' ? 'Suspended' : row.status
+    const overdue = invoices.filter(invoice => invoice.subscriptionId === row.id && invoice.status === 'Overdue' && invoice.due)
+      .sort((a,b) => a.due.localeCompare(b.due))[0]
+    const days = overdue ? (Date.parse(today) - Date.parse(overdue.due)) / 86400000 : 0
+    const paid = invoices.some(invoice => invoice.subscriptionId === row.id && invoice.status === 'Paid' && invoice.issued >= row.start)
+    if ((status === 'Trial' || status === 'Past due') && paid && !overdue && row.renewal >= today) status = 'Active'
+    if (status === 'Active' && overdue) status = 'Past due'
+    if (status === 'Past due' && days > graceDays) status = 'Suspended'
+    const pending = row.pendingPlan
+    const effective = pending?.effective && pending.effective <= today && status !== 'Cancelled'
+    return { ...row, status: subscriptionsStatus(status), ...(effective ? {
+      planId: pending.id, rate: pending.rate, cycle: pending.cycle, pendingPlan: null,
+      renewal: endDate(pending.effective, pending.cycle),
+    } : {}) }
+  })
+  return { ...data, invoices, subscriptions }
+}
+const subscriptionsStatus = status => subscriptions.includes(status) ? status : 'Suspended'
+
+export function tenantCommercial(data, id) {
+  const accounts = data.accounts.filter(row => row.tenantId === id || row.entityIds.includes(id))
+  const active = accounts.filter(row => row.status === 'Active')
+  const subscription = data.subscriptions.find(row => active.some(account => account.id === row.accountId) && row.status !== 'Cancelled') ??
+    data.subscriptions.find(row => accounts.some(account => account.id === row.accountId) && row.status === 'Cancelled')
+  return { subscription, plan: record(data.plans, subscription?.planId), account: record(accounts, subscription?.accountId) }
+}
+
+export function freeQuota(data, entityId, today = date(new Date().toISOString())) {
+  const quota = data.freeQuotas?.find(row => row.entityId === entityId)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(quota?.signedAt ?? '') || !Number.isInteger(quota.annualLimit) || quota.annualLimit < 0 || quota.signedAt > today) return null
+  const year = Number(today.slice(0,4))
+  const anniversary = (value) => {
+    const [,, day] = quota.signedAt.split('-').map(Number)
+    const month = Number(quota.signedAt.slice(5,7))
+    const end = new Date(Date.UTC(value, month, 0)).getUTCDate()
+    return value + quota.signedAt.slice(4,8) + String(Math.min(day,end)).padStart(2,'0')
+  }
+  const period = today < anniversary(year) ? year - 1 : year
+  const start = anniversary(period)
+  const reset = anniversary(period + 1)
+  const seen = new Set()
+  const directions = quota.directions ?? []
+  for (const entry of quota.exchanges ?? []) {
+    if (entry.uuid && directions.includes(entry.direction) && entry.successful && !entry.retry && entry.at >= start && entry.at < reset && date(entry.at) <= today) seen.add(entry.uuid)
+  }
+  const confirmed = quota.snapshot?.start === start && Number.isFinite(quota.snapshot.used) ? quota.snapshot.used : null
+  const observed = confirmed ?? (Array.isArray(quota.exchanges) ? seen.size : null)
+  const used = observed === null ? null : Math.min(quota.annualLimit, Math.max(0, observed))
+  return { used, limit: quota.annualLimit, remaining: used === null ? null : quota.annualLimit - used, reset }
 }
 
 export function updateCommercial(data, action, id, input, entities, now=new Date().toISOString()) {
@@ -59,20 +131,22 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
   } else if (kind==='plans') {
     const status=action==='Activate plan'?'Active':'Inactive'
     if (target.status===status) throw new Error('Plan already has that status.')
+    if (status === 'Inactive' && data.subscriptions.some(row => (row.planId === id || row.pendingPlan?.id === id) && row.status !== 'Cancelled')) throw new Error('This plan is still used by a tenant subscription.')
     next={...target,status}
   } else if (kind==='accounts') {
-    const { name,payerName,payerRef,agreement,model,tenantId }=input
+    const { name,payerName,payerRef,agreement,signedAt,model,tenantId }=input
     const linked=[...new Set(input.entityIds ?? [])]
-    if (![name,payerName,payerRef,agreement].every(value=>String(value??'').trim()) || !models.includes(model) ||
+    if (![name,payerName,payerRef,agreement,signedAt].every(value=>String(value??'').trim()) || !models.includes(model) ||
       !record(entities,tenantId) || !linked.length || !linked.every(value=>record(entities,value))) throw new Error('Complete the billing account, payer and entity details.')
     if (!['Active','Inactive'].includes(input.status)) throw new Error('Choose a billing status.')
     if (input.status==='Active' && data.accounts.some(account=>account.id!==id && account.status==='Active' && account.entityIds.some(entity=>linked.includes(entity)))) throw new Error('A linked entity already has an active billing account.')
     if (model==='Individual Billing' && (linked.length!==1 || linked[0]!==tenantId)) throw new Error('Individual billing must link only the selected tenant entity.')
-    next={...target,name,payerName,payerRef,agreement,model,tenantId,entityIds:linked,status:input.status}
+    next={...target,name,payerName,payerRef,agreement,signedAt,model,tenantId,entityIds:linked,status:input.status}
   } else if (action==='Create subscription') {
     const plan=record(data.plans,input.planId), account=record(data.accounts,input.accountId)
     if (plan?.status!=='Active' || account?.status!=='Active') throw new Error('Choose an active plan and billing account.')
     if (data.subscriptions.some(row=>row.accountId===account.id && !['Cancelled','Expired'].includes(row.status))) throw new Error('This account already has a current subscription.')
+    if (input.status === 'Trial' && plan.code !== 'START') throw new Error('Trial subscriptions use Starter.')
     if (!input.start || !input.renewal || input.renewal<=input.start || !['Trial','Active'].includes(input.status)) throw new Error('Select a start date and a later renewal date.')
     next={accountId:account.id,planId:plan.id,rate:plan.price,cycle:plan.cycle,start:input.start,renewal:input.renewal,status:input.status}
   } else {
@@ -80,7 +154,12 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
     if (action==='Change plan') {
       const plan=record(data.plans,input.planId)
       if (plan?.status!=='Active' || plan.id===target.planId) throw new Error('Choose a different active plan.')
-      next={...target,planId:plan.id,rate:plan.price,cycle:plan.cycle}
+      if (!target.renewal || target.renewal <= date(now)) throw new Error('Set a future next billing date before scheduling a plan change.')
+      next={...target,pendingPlan:{ id:plan.id, rate:plan.price, cycle:plan.cycle, effective:target.renewal }}
+    } else if (action==='Update subscription') {
+      if (!['Suspend subscription','Cancel subscription'].includes(input.updateAction)) throw new Error('Choose a subscription action.')
+      if (input.updateAction === 'Suspend subscription' && !['Active','Past due'].includes(target.status)) throw new Error('Only active or past due subscriptions may be suspended.')
+      next = { ...target, status: input.updateAction === 'Suspend subscription' ? 'Suspended' : 'Cancelled' }
     } else if (action==='Extend trial' || action==='Renew subscription') {
       if (action==='Renew subscription' && record(data.accounts,target.accountId)?.status!=='Active') throw new Error('Activate the billing account before renewing.')
       if (!input.renewal || input.renewal<=target.renewal) throw new Error('Choose a date after the current renewal date.')
@@ -92,7 +171,7 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
     }
   }
   next={...next,id:target?.id ?? 'DEMO-'+crypto.randomUUID().slice(0,8).toUpperCase()}
-  const event={id:crypto.randomUUID(),recordId:next.id,accountId:kind==='accounts'?next.id:next.accountId,action,actor:'Preview Super Admin',reason:input.reason,before:target?.status,after:next.status,priorPlan:target?.planId,plan:next.planId,priorRenewal:target?.renewal,renewal:next.renewal,at:now}
+  const event={id:crypto.randomUUID(),recordId:next.id,accountId:kind==='accounts'?next.id:next.accountId,action,actor:'Preview Super Admin',reason:input.reason,before:target?.status,after:next.status,priorPlan:target?.planId,plan:next.pendingPlan?.id ?? next.planId,effective:next.pendingPlan?.effective,priorRenewal:target?.renewal,renewal:next.renewal,at:now}
   return {...data,[kind]:create?[next,...data[kind]]:data[kind].map(row=>row.id===id?next:row),audit:[event,...data.audit]}
 }
 
@@ -107,17 +186,12 @@ export function usageRows(data,entities,period,yearly) {
     }:{...row,months:1})
   }
   return [...byEntity.values()].map(row=>{
-    const account=data.accounts.find(item=>item.entityIds.includes(row.entityId) && item.status==='Active')
-    const subscription=data.subscriptions.find(item=>item.accountId===account?.id && ['Trial','Active','Past Due','Suspended'].includes(item.status))
-    const plan=record(data.plans,subscription?.planId)
-    const members = [...byEntity.values()].filter(item=>account?.entityIds.includes(item.entityId))
-    const accountTotals = account ? members.reduce((sum,item)=>({invoices:sum.invoices+item.ar+item.ap,api:sum.api+item.api,storage:sum.storage+item.storage,users:sum.users+item.users,entities:account.entityIds.length}),{invoices:0,api:0,storage:0,users:0,entities:account.entityIds.length}) : undefined
-    const multiplier=yearly?new Set(data.usage.filter(item=>item.month.startsWith(period+'-') && account?.entityIds.includes(item.entityId)).map(item=>item.month)).size || row.months:1
+    const { account, plan, subscription } = tenantCommercial(data, row.entityId)
+    const multiplier = yearly ? row.months : 1
     const caps={invoices:plan?.invoices*multiplier,api:plan?.api*multiplier,storage:plan?.storage,users:plan?.users,entities:plan?.entities}
     const totals={invoices:row.ar+row.ap,api:row.api,storage:row.storage,users:row.users,entities:account?.entityIds.length}
-    const combined=accountTotals ?? totals
-    const ratios=Object.keys(caps).filter(key=>Number.isFinite(caps[key])).map(key=>caps[key]===0?combined[key]?Infinity:0:combined[key]/caps[key])
-    return {...row,id:row.entityId,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:plan?.name,caps,totals,accountTotals,
-      status:ratios.some(value=>value>1)?'Exceeded':ratios.some(value=>value>=.8)?'Near limit':ratios.length?'Within limits':'No plan limits'}
+    const ratios=['invoices','api','storage'].filter(key=>Number.isFinite(caps[key])).map(key=>caps[key]===0?totals[key]?Infinity:0:totals[key]/caps[key])
+    return {...row,id:row.entityId,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:subscription?.status === 'Trial' ? 'Trial' : plan?.name,caps,totals,free:freeQuota(data,row.entityId),
+      status:ratios.some(value=>value>=1)?'Over limit':ratios.some(value=>value>=.8)?'Near limit':ratios.length?'Within limits':'No plan limits'}
   })
 }
