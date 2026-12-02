@@ -1,5 +1,5 @@
 ﻿import { useState } from 'react'
-import { Building2, ClipboardList, Eye, Layers3, Pencil, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { Building2, ClipboardList, Layers3, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/FoundationUI.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -9,18 +9,12 @@ import { TenantStatusConfirm, TenantStatusControl } from './TenantStatusControl.
 import { TenantEditorDialog } from './TenantEditor.jsx'
 import TenantInviteDialog from './TenantInviteDialog.jsx'
 import { changeLocalTenant, tenantBase, tenantStatuses, useLocalTenants } from './localTenantState.js'
-import { canEditTenant, companyName, companyType, pendingStatuses, previewTargets } from './tenantDirectoryModel.js'
+import { companyName, companyType, pendingStatuses, previewTargets } from './tenantDirectoryModel.js'
 import { readCommercial } from '../billing/commercialPreview.js'
+import { billingMonth } from '../billing/commercialFixtures.js'
 import { tenantCommercial } from '../billing/commercialModel.js'
 import { emirates, formatTenantDate, steps, tenantPageSizes } from './model.js'
 import { sourceLabel, tenantDisplayStatus } from './tenantFlowData.js'
-
-function TenantRowActions({ row, route, listUrl, open }) {
-  return <div className="tenant-inline-actions">
-    <Link className="tenant-row-action" to={route} title="View" aria-label="View" state={{ listUrl }}><Eye size={15} aria-hidden="true" /></Link>
-    {canEditTenant(row, true) && <button className="tenant-row-action" type="button" title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil size={15} aria-hidden="true" /></button>}
-  </div>
-}
 
 function ProspectActions({ row, open }) {
   if (row.status !== 'Invited') return null
@@ -35,7 +29,8 @@ export default function PreviewTenantDirectory() {
   const data = readCommercial()
   const records = useLocalTenants().map((row) => {
     const { subscription, plan } = tenantCommercial(data, row.id)
-    return { ...row, plan: plan?.name, trial: subscription?.status === 'Trial' }
+    const usage = data.usage.find(item => item.entityId === row.id && item.month === billingMonth)
+    return { ...row, invoicesThisMonth: usage ? usage.ar + usage.ap : undefined, plan: plan?.name, trial: subscription?.status === 'Trial' }
   })
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState(null)
@@ -90,15 +85,14 @@ export default function PreviewTenantDirectory() {
       <ProspectActions row={row} open={open} /></div> },
     { id: 'trn', label: 'TRN', render: (row) => row.trn || '—' },
     { id: 'tin', label: 'TIN', render: (row) => row.tin || '—' },
-    { id: 'participant', label: 'Participant ID', render: (row) => row.participantId ?? row.participant ?? '—' },
+    { id: 'participant', label: 'Participant ID', render: (row) => (row.participantId ?? row.participant) || '—' },
     { id: 'emirate', label: 'Emirate', render: (row) => row.emirate || '—' },
     { id: 'status', label: 'Status', render: (row) => <TenantStatusControl row={row} targets={previewTargets(row)} select={(next) => open('status', row, next)} /> },
-    { id: 'source', label: 'Source', render: (row) => sourceLabel(row.source) || '—' },
+    { id: 'source', label: 'Source', render: (row) => ['EmaraTax','EmaraTax appointment','Invite','API'].includes(row.source) ? sourceLabel(row.source) : '—' },
     { id: 'grant', label: 'Grant Status', render: (row) => <TenantPill value={row.grant?.status ?? row.grantStatus} /> },
     { id: 'plan', label: 'Plan', render: (row) => row.plan || '—' },
     { id: 'invoices', label: 'Invoices This Month', render: (row) => row.invoicesThisMonth ?? row.invoices ?? '—' },
     { id: 'joinedAt', label: 'Joined Date', render: (row) => formatTenantDate(row.joinedAt ?? row.joined) },
-    { id: 'actions', label: 'Actions', className: 'tenant-sticky-actions', render: (row) => <TenantRowActions row={row} route={route(row)} listUrl={listUrl} open={open} /> },
   ]
   const select = (key, label, value, options) => <label key={key}>{label}<select value={value} onChange={(event) => update(key, event.target.value)}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
   const options = (values) => [['', 'All'], ...values.map((value) => [value, value])]

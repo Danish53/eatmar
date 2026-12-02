@@ -118,6 +118,7 @@ function InvoiceDirectory({ direction,params,setParams }) {
   const col = (id,label,render) => ({id,label,render:render ?? (row=>row[id] ?? dash)})
   const columns = [
     col('number','Invoice',row=> <div>{row.number ? <Link {...details(row)}>{row.number}</Link> : dash}{row.demo && <small>Demo</small>}</div>),
+    col('tenant','Tenant'),
     col('issued','Date',row=>datePart(row.issued)||dash),
     col('buyer','Buyer',row=>row.buyer?.name ?? dash),
     col('amount','Amount',amount),

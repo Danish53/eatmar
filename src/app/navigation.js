@@ -4,7 +4,7 @@ export const navigation = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, path: '/dashboard' },
     { id: 'tenants', label: 'Tenant Management', icon: Building2, path: '/super-admin/tenants', permission: 'tenants:view' },
-    { id: 'groups', label: 'Groups', icon: Layers3, path: '/super-admin/groups', permission: 'tenants:view', hidden: true },
+    { id: 'groups', label: 'Groups', icon: Layers3, path: '/super-admin/groups', permission: 'tenants:view' },
     { id: 'onboarding', label: 'Onboarding', icon: ClipboardList, permission: 'tenants:view', hidden: true },
     { id: 'master-data', label: 'Master Data', icon: Database, hidden: true },
   ] },

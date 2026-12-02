@@ -44,15 +44,13 @@ export const canInspect = (account, preview, permission) => preview || Boolean(a
 export const list = (value) => Array.isArray(value) ? value.filter((row) => row && typeof row === 'object') : []
 export const datePart = (value) => text(value).slice(0,10)
 
+export function invoiceOutcome(row) {
+  if (row.exchange === 'Failed' || normalized(row.business) === 'rejected' || normalized(row.validation) === 'failed' || ['Rejected','Withdrawn'].includes(row.reporting)) return 'Failed / rejected'
+  if (row.reporting === 'Confirmed') return 'FTA confirmed'
+  return row.exchange === 'Delivered' ? 'Delivered' : 'Pending'
+}
+
 export function invoiceMetrics(rows, sent) {
-  const count = (field, states) => rows.length && !rows.some(row => normalized(row[field])) ? null : rows.filter(row => states.includes(normalized(row[field]))).length
-  return sent ? [
-    ['Total AR invoices',rows.length], ['Submitted',count('business',['submitted'])], ['Delivered',count('exchange',['delivered'])],
-    ['Rejected / failed',rows.length && !rows.some(row => normalized(row.exchange) || normalized(row.business)) ? null : rows.filter(row => ['rejected','failed'].includes(normalized(row.exchange)) || normalized(row.business)==='rejected').length],
-    ['Pending exchange',count('exchange',['pending','queued','sent','processing','retry pending'])], ['FTA reporting rejected',count('reporting',['rejected'])],
-  ] : [
-    ['Total AP invoices',rows.length], ['Received',count('receipt',['received'])], ['Delivered to tenant',count('tenantDelivery',['delivered'])],
-    ['Validation failed',count('validation',['failed'])], ['Pending delivery',count('tenantDelivery',['pending','queued','retry pending'])],
-    ['Reporting issues',count('reporting',['rejected','withdrawn'])],
-  ]
+  return [[sent ? 'Total AR invoices' : 'Total AP invoices', rows.length],
+    ...['Delivered','Pending','Failed / rejected','FTA confirmed'].map(label => [label, rows.filter(row => invoiceOutcome(row) === label).length])]
 }

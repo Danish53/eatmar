@@ -20,7 +20,7 @@ import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/Te
 import FreeQuotaCard from '../features/billing/FreeQuotaCard.jsx'
 import { billingMonth } from '../features/billing/commercialFixtures.js'
 import { readCommercial } from '../features/billing/commercialPreview.js'
-import { billingUrl, freeQuota, money, tenantCommercial, usageRows } from '../features/billing/commercialModel.js'
+import { accountOverage, billingUrl, freeQuota, money, tenantCommercial, usageRows } from '../features/billing/commercialModel.js'
 import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
 import { tddEvidence, tddHelp } from '../features/invoices/ftaModel.js'
 import { ftaIncomplete, normalizeInvoice, invoiceDetailsPath, invoiceId } from '../features/invoices/invoiceMonitoring.js'
@@ -39,11 +39,11 @@ const titles = { status: 'Change Status', grant: 'Revoke Grant', branch: 'Add Br
 const contacts = ['Billing', 'Technical', 'Compliance']
 
 function LockedField({ label, value, hint }) {
-  return <label className="tenant-locked-field">{label}<span><Lock size={14} aria-hidden="true" /><input readOnly value={value ?? ''} placeholder="Unavailable" /></span>{hint && <small>{hint}</small>}</label>
+  return <label className="tenant-locked-field">{label}<span><Lock size={14} aria-hidden="true" /><input readOnly value={value || '—'} /></span>{hint && <small>{hint}</small>}</label>
 }
 
 function Facts({ values }) {
-  return <dl className="tenant-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+  return <dl className="tenant-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === '' ? '—' : value ?? '—'}</dd></div>)}</dl>
 }
 
 export default function TenantDetailPage() {
@@ -150,7 +150,7 @@ function TenantDetail({ tenantId }) {
         {!locations.length && <p className="tenant-muted">No locations recorded.</p>}
       </>
       case 'tax': return <>
-        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : undefined], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant || 'Not Configured'], ['VAT effective date', formatTenantDate(tenant.vatEffective)], ['Verification', tenant.taxVerification], ['FTA Tax Group reference', tenant.vatGroup?.name], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', tenant.mandates?.fta === 'Active' ? tenant.mandates?.peppol : 'Disabled until AE:FTA is active'], ['SMP record status', tenant.smp?.status]]} />
+        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : 'Not registered'], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant || '—'], ['VAT effective date', formatTenantDate(tenant.vatEffective)], ['Verification', tenant.taxVerification], ['FTA Tax Group reference', tenant.vatGroup?.name], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', tenant.mandates?.fta === 'Active' ? tenant.mandates?.peppol : !tenant.tin ? 'Peppol is not enabled' : 'Disabled until AE:FTA is active'], ['SMP record status', tenant.smp?.status]]} />
         {tenant.vatGroup?.member && <p className="tenant-muted">Each member keeps its own TIN and Participant ID.</p>}
         {!participant && !tenant.smp?.status && <p className="tenant-muted">No Peppol or e-invoicing information is available for this tenant.</p>}
         <h3>Grant</h3>{grant ? <>
@@ -182,27 +182,24 @@ function TenantDetail({ tenantId }) {
       }
       case 'billing': {
         const data = preview ? readCommercial() : null
-        const { subscription, plan } = data ? tenantCommercial(data, tenantId) : { subscription: tenant.subscription, plan: tenant.subscription?.plan }
-        if (!subscription) return <div className="tenant-message">
-          <p>No subscription yet — Trial</p>
-          <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', undefined, { tenant: tenantId })}>View subscription</Link>
-        </div>
+        const { subscription, plan, account: billingAccount } = data ? tenantCommercial(data, tenantId) : { subscription: tenant.subscription, plan: tenant.subscription?.plan }
         const usage = data ? usageRows(data, [tenant], billingMonth, false).find((row) => row.entityId === tenantId) : tenant.usage
         const quota = data ? freeQuota(data, tenantId) : tenant.freeQuota
         const against = (value, max) => value == null || !Number.isFinite(max) ? undefined : value + ' / ' + max
-        const rate = subscription.rate ?? plan?.price
+        const groupUsage = data ? accountOverage(data,billingAccount,plan,billingMonth) : null
+        const rate = subscription?.rate ?? plan?.price
         return <>
-          <div className="panel billing-panel"><h3>Plan</h3><p>{[plan?.name ?? subscription.planName, rate != null && money(rate, plan?.currency), subscription.cycle ?? plan?.cycle].filter(Boolean).join(' · ') || 'Not available — check subscription'}</p>
-            {subscription.id && <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', subscription.id)}>View subscription</Link>}
+          <div className="panel billing-panel"><h3>Plan</h3><p>{[plan?.name ?? subscription?.planName, rate != null && money(rate, plan?.currency), subscription?.cycle ?? plan?.cycle].filter(Boolean).join(' · ') || 'Not available — check subscription'}</p>
+            {subscription?.id && <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', subscription.id)}>View subscription</Link>}
           </div>
-          <FreeQuotaCard quota={quota} />
-          <Facts values={[[ 'Seats', against(usage?.users ?? tenant.billing?.seats, plan?.users)],
+          {tenant.tin ? <FreeQuotaCard quota={quota} /> : <section className="panel tenant-record-content"><h3>Free quota</h3><p>No TIN verified — free quota not available</p><p>Reset date · —</p></section>}
+          <Facts values={[[ 'Seats', against(usage?.totals?.users ?? usage?.users ?? tenant.billing?.seats, plan?.users)],
             ['Sent invoices this period', usage?.ar ?? usage?.sent], ['Received invoices this period', usage?.ap ?? usage?.received],
-            ['Storage used / limit (GB)', against(usage?.storage, plan?.storage)], ['Next billing date', formatTenantDate(subscription.renewal)],
-            ['Subscription status', <TenantPill value={subscription.status} />]]} />
+            ['Storage used / limit (GB)', against(usage?.storage, plan?.storage)], ['Next billing date', formatTenantDate(subscription?.renewal)],
+            ['Subscription status', <TenantPill value={subscription?.status} />]]} />
           {!usage && <p className="tenant-muted">Not available — check subscription</p>}
           {usage?.status === 'Near limit' && <p className="status-warning">Near limit. Receiving continues.</p>}
-          {usage?.status === 'Over limit' && <p className="form-error">Over limit. Receiving continues.</p>}
+          {(usage?.status === 'Over limit' || groupUsage?.excess>0) && <p className="form-error">Over limit. Receiving continues.</p>}
           {Number.isFinite(usage?.caps?.invoices) && usage.totals.invoices >= usage.caps.invoices && <p className="form-error">Monthly limit reached — upgrade plan or wait for reset.</p>}
         </>
       }
@@ -227,7 +224,7 @@ function TenantDetail({ tenantId }) {
               <option value="">All actions</option>{[...new Set(events.map(event => event.action))].map(value => <option key={value}>{value}</option>)}
             </select></label></div>
           {!tenantAudit.data && (!preview || !localAudit.length && !tenantAudit.error) ? <p className={tenantAudit.error ? 'form-error' : 'tenant-muted'} role={tenantAudit.error ? 'alert' : 'status'}>{tenantAudit.error || 'Loading audit logs…'}</p>
-            : <AuditTable key={tenantId} scope="tenant" label="Tenant audit log" rows={matching} paginate />}
+            : <AuditTable key={tenantId} scope="tenant" label="Tenant audit log" rows={matching} paginate details />}
         </>
       }
       default: return null

@@ -1,7 +1,8 @@
 ﻿import { previewFixtures } from '../app/previewMode.js'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Eye, Plus, Search } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { platformDefaults } from '../features/users/platformSettingsModel.js'
 import { usePlatformPolicy } from '../features/users/platformPolicy.js'
 import AuditTable from '../features/users/AuditTable.jsx'
 import { normalizeAudit } from '../features/users/auditModel.js'
@@ -12,7 +13,7 @@ import TenantPill from '../features/tenants/TenantPill.jsx'
 import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
 import FreeQuotaCard from '../features/billing/FreeQuotaCard.jsx'
 import CommercialDialog from '../features/billing/CommercialDialog.jsx'
-import { accountName, allowedBilling, billingModules, billingTabs, billingUrl, features, freeQuota, label, limits, money, monthlyRate, record, subscriptionActions, subscriptionTargets, subscriptions, updateCommercial, usageRows } from '../features/billing/commercialModel.js'
+import { accountName, accountOverage, allowedBilling, billingModules, billingTabs, billingUrl, features, freeQuota, label, limits, money, monthlyRate, record, subscriptionActions, subscriptionTargets, subscriptions, updateCommercial, usageRows } from '../features/billing/commercialModel.js'
 import { billingMonth } from '../features/billing/commercialFixtures.js'
 import { useLocalTenants } from '../features/tenants/localTenantState.js'
 import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
@@ -49,8 +50,9 @@ function columnsFor(kind,data,entities,selectStatus) {
   const tenant=col('tenant','Tenant',row=>label(record(entities,row.tenantId ?? accountOf(row,data)?.tenantId)))
   return {
     plans:[col('name','Plan name'),col('code','Code'),col('cycle','Billing cycle'),col('price','Price',row=><span className="billing-plan-price">{money(row.price,row.currency,{minimumFractionDigits:0})}</span>),...limits.map(([key,title])=>col(key,title)),col('support','Support tier'),state],
-    subscriptions:[col('id','Subscription'),tenant,col('plan','Plan',row=>label(record(data.plans,row.planId))),col('status','Status',row=>selectStatus ? <TenantStatusControl row={{...row,name:label(record(entities,accountOf(row,data)?.tenantId))}} targets={subscriptionTargets(row.status)} select={(next)=>selectStatus(row,next)} /> : <Status value={row.status} />),col('cycle','Billing cycle'),col('price','Price',row=>money(row.rate)),col('renewal','Next billing date')],
-    usage:[col('tenant','Tenant'),col('total','Total invoices',row=>countFormat.format(row.totals.invoices)),col('ar','Sent invoices'),col('ap','Received invoices'),col('free','Free used / 100',row=>row.free?.used!=null?row.free.used+' / '+row.free.limit:'Not available'),col('freeRemaining','Free remaining',row=>row.free?.remaining ?? dash),col('volume','Volume / period limit',row=>usagePair(row,'invoices')),col('api','API calls / period limit',row=>usagePair(row,'api')),col('storage','Storage / limit',row=>usagePair(row,'storage')),col('reset','Reset date',row=>row.free?.reset ?? 'Not available — check subscription'),state],
+    subscriptions:[col('id','Subscription'),tenant,col('plan','Plan',row=>label(record(data.plans,row.planId))),col('status','Status',row=> <>{selectStatus ? <TenantStatusControl row={{...row,name:label(record(entities,accountOf(row,data)?.tenantId))}} targets={subscriptionTargets(row.status)} select={(next)=>selectStatus(row,next)} /> : <Status value={row.status} />}
+      {accountOverage(data,accountOf(row,data),record(data.plans,row.planId),billingMonth)?.excess>0 && <Status value="Over limit" />}</>),col('cycle','Billing cycle'),col('price','Price',row=>money(row.rate)),col('renewal','Next billing date')],
+    usage:[col('tenant','Tenant'),col('total','Total invoices',row=>countFormat.format(row.totals.invoices)),col('ar','Sent invoices'),col('ap','Received invoices'),col('free','Free used / 100',row=>row.free?.used!=null?row.free.used+' / '+row.free.limit:'Not available'),col('freeRemaining','Free remaining',row=>row.free?.remaining ?? dash),col('volume','Volume / period limit',row=>usagePair(row,'invoices')),col('api','API calls / period limit',row=>usagePair(row,'api')),col('storage','Storage / limit',row=>usagePair(row,'storage')),col('reset','Reset date',row=>row.free?.reset ?? '—'),col('seats','Seats',row=>usagePair(row,'users')),state],
     invoices:[col('number','Invoice'),tenant,account,col('subscriptionId','Subscription'),price,state,col('due','Due date')],
     payments:[col('id','Payment'),col('invoice','Invoice',row=>record(data.invoices,row.invoiceId)?.number ?? dash),tenant,col('paidAt','Payment date'),price,col('method','Method',()=> 'Bank Transfer'),col('status','Status',row=><><Status value={row.status} />{row.status==='Failed'&&<p>{row.reason ?? 'Reason unavailable'}</p>}</>)],
   }[kind]
@@ -95,6 +97,8 @@ export default function BillingCommercialPage({ module }) {
   }
   if(!can('billing:view')) return <PageState type="error" message="Your permissions do not include billing." />
   if(!demo) return <div className="tenants-view"><PageHeader title={title} /><PageState message="Billing data connection unavailable." /></div>
+  const legacyInvoice = kind==='invoices' && ({'DEMO-BI-01':'DEMO-BILL-001','DEMO-BI-02':'DEMO-BILL-002'})[recordId]
+  if(legacyInvoice) return <Navigate to={billingUrl('billing-invoices',legacyInvoice,Object.fromEntries(params))} replace />
   if(recordId&&!selected) return <div className="tenants-view"><Link className="tenant-back" to={billingUrl(module)}><ArrowLeft size={15} /> Back to {title}</Link><PageState type="error" message="Billing record unavailable for the selected period." /></div>
   const shared={data,entities,usage,params,setParams,open,can,selectStatus}
   return <div className="tenants-view tenant-directory super-tenants billing-workspace">
@@ -153,8 +157,8 @@ function Directory({ kind,title,allRows,data,entities,yearly,period,params,setPa
       <button type="button" className="tenant-secondary" onClick={()=>setParams({ section: kind })}>Clear filters</button>
     </div>
     {invalid&&<p role="alert" className="form-error">Choose a start date on or before the end date.</p>}
-    {kind==='plans'&&<p className="tenant-muted billing-usage-hint">{billing.usageAllowance}. The plan limit applies after the free allowance.</p>}
-    {kind==='usage'&&<p className="tenant-muted billing-usage-hint">{billing.usageAllowance} · {billing.usageReset}</p>}
+    {kind==='plans'&&<p className="tenant-muted billing-usage-hint">{billing.usageAllowance}. The plan limit applies after the free allowance. {platformDefaults.billing.overLimit}.</p>}
+    {kind==='usage'&&<p className="tenant-muted billing-usage-hint">{billing.usageAllowance} · {billing.usageReset}. Group volume limits apply to the billing account. {platformDefaults.billing.overLimit}.</p>}
     <Table title={title} rows={results.slice((page-1)*10,page*10)} columns={[...columns,col('actions','Actions',row=><Link className="tenant-row-action" to={billingUrl(routeByKind[kind],row.id,{section:kind,...(kind==='usage'?{interval:yearly?'year':'month',period}:{})})} aria-label={'View details for '+(row.name ?? row.number ?? row.id)} title="View details"><Eye size={15} /></Link>)]} />
     <footer className="tenant-pagination"><span>{results.length} records · Page {page} of {pages}</span><div><button type="button" disabled={page<=1} onClick={()=>filter('page',page-1)}>Previous</button><button type="button" disabled={page>=pages} onClick={()=>filter('page',page+1)}>Next</button></div></footer>
   </section>
@@ -206,6 +210,7 @@ function Details({kind,row,data,entities,params,setParams,open,can,selectStatus}
   const requestedTab = kind==='subscriptions' && params.get('tab')==='Audit Timeline' ? 'Subscription Details' : params.get('tab')
   const tab=tabs.includes(requestedTab)?requestedTab:tabs[0]
   const choose=(value)=>{const next=new URLSearchParams(params);next.set('tab',value);setParams(next)}
+  const accountUsage = accountOverage(data,account,plan,billingMonth)
   const accountFacts=account&&<Facts items={[[ 'Billing account',account.name],['Billing account ID',account.id],['Tenant / group',label(record(entities,account.tenantId))],['Subscription payer',account.payerName],['Payer reference',account.payerRef],['Billing model',account.model],['Agreement',account.agreement],['Agreement date',account.signedAt],['Billing status',<Status value={account.status} />]]} />
   const subscriptionFacts=subscription?<Facts items={[[ 'Subscription',relatedLink('subscriptions',subscription.id)],['Current plan',plan?.name],['Agreed rate',subscription.rate==null?undefined:money(subscription.rate)],['Billing cycle',subscription.cycle ?? plan?.cycle],['Start date',subscription.start],['Next billing date',subscription.renewal],['Scheduled plan',record(data.plans,subscription.pendingPlan?.id)?.name],['Plan change effective',subscription.pendingPlan?.effective],['Status',<Status value={subscription.status} />]]} />:<PageState message="No subscription assigned." />
   const scopeRows=(name)=>data[name].filter(item=>kind==='subscriptions'?item.subscriptionId===row.id:item.invoiceId===row.id)
@@ -214,26 +219,31 @@ function Details({kind,row,data,entities,params,setParams,open,can,selectStatus}
   function content() {
     if(tab==='Overview') return kind==='plans'?<PlanDetails plan={row} />:<>{accountFacts}{subscriptionFacts}</>
     if(tab==='Features & limits') return <PlanDetails plan={row} />
-    if(tab==='Subscription Details') return <>{subscriptionFacts}<h3>Audit Timeline</h3><Audit rows={data.audit.filter(item=>item.recordId===row.id)} tenantId={account?.tenantId} tenant={label(record(entities,account?.tenantId))} /></>
+    if(tab==='Subscription Details') {
+      const entries = data.audit.filter(item=>item.recordId===row.id)
+      return <>{subscriptionFacts}{accountUsage && <Facts items={[[ 'Account invoice volume', accountUsage.total + ' / ' + accountUsage.limit ], ['Usage status',<Status value={accountUsage.excess ? 'Over limit' : 'Within limits'} />]]} />}
+        {entries.some(item=>item.before!==item.after || item.priorPlan!==item.plan || item.priorRenewal!==item.renewal) && <><h3>Audit Timeline</h3><Audit rows={entries} tenantId={account?.tenantId} tenant={label(record(entities,account?.tenantId))} /></>}</>
+    }
     if(tab==='Billing Account') return <>{accountFacts}{kind==='subscriptions' && account?.model==='Group Billing' && <Facts items={[[ 'Group invoice total this month',usageRows(data,entities,billingMonth,false).filter(item=>item.accountId===account.id).reduce((sum,item)=>sum+item.totals.invoices,0)]]} />}</>
     if(tab==='Linked Tenants') return <Table title="Linked legal entities" rows={(account?.entityIds ?? []).flatMap(id=>{const entity=record(entities,id);return entity?[entity]:[]})} columns={[
       col('name','Legal entity',entity=><Link to={'/super-admin/tenants/'+encodeURIComponent(entity.id)}>{label(entity)}</Link>),col('id','Tenant ID'),col('legalEntityId','Legal entity ID'),col('type','Entity type'),
     ]} />
-    if(tab==='Plan & Entitlements') return <>{kind==='subscriptions' && (account?.entityIds ?? []).map(id=><FreeQuotaCard key={id} tenant={label(record(entities,id))} quota={freeQuota(data,id)} />)}<PlanDetails plan={kind==='plans'?row:kind==='usage'?record(data.plans,data.subscriptions.find(item=>item.accountId===row.accountId&&item.status!=='Cancelled')?.planId):plan} /></>
+    if(tab==='Plan & Entitlements') return <>{kind==='subscriptions' && (account?.entityIds ?? []).map(id=><FreeQuotaCard key={id} tenant={label(record(entities,id))} quota={freeQuota(data,id)} missingText={record(entities,id)?.tin ? undefined : 'No TIN verified — free quota not available'} />)}<PlanDetails plan={kind==='plans'?row:kind==='usage'?record(data.plans,data.subscriptions.find(item=>item.accountId===row.accountId&&item.status!=='Cancelled')?.planId):plan} /></>
     if(tab==='Usage History') return <>{kind==='usage' && <><FreeQuotaCard quota={row.free} />{row.caps.invoices>=0 && row.totals.invoices>=row.caps.invoices && <p className="status-warning">Monthly limit reached — upgrade plan or wait for reset. Receiving continues.</p>}<Facts items={[[ 'Selected usage period',params.get('period') ?? billingMonth],['Total invoices',row.totals.invoices],['AR invoices',row.ar],['AP invoices',row.ap],['Tenant invoice usage / limit',usagePair(row,'invoices')],['Tenant API calls / limit',usagePair(row,'api')],['Tenant storage / limit (GB)',usagePair(row,'storage')],['Users / limit',usagePair(row,'users')],['Covered legal entities / limit',usagePair(row,'entities')]]} /></>}<Table title="Usage history" rows={data.usage.filter(item=>kind==='usage'?item.entityId===row.entityId:account?.entityIds.includes(item.entityId)).map(item=>({...item,id:item.entityId+'-'+item.month}))} columns={[
-      col('entity','Legal entity',item=>label(record(entities,item.entityId))),col('month','Month'),col('total','Total invoices',item=>item.ar+item.ap),col('ar','AR'),col('ap','AP'),col('api','API requests'),col('storage','Storage (GB)'),col('users','Active users'),
+      col('entity','Legal entity',item=>label(record(entities,item.entityId))),col('month','Month'),col('total','Total invoices',item=>item.ar+item.ap),col('ar','AR'),col('ap','AP'),col('api','API requests'),col('storage','Storage (GB)'),col('users','Seats',item=>data.seats?.[item.entityId] ?? dash),
     ]} /></>
     if(tab==='Billing Invoices') return <Table title="Billing invoices" rows={scopeRows('invoices')} columns={[...columnsFor('invoices',data,entities),col('actions','Actions',item=>relatedLink('invoices',item.id,'View invoice'))]} />
     if(tab==='Payment History'||(tab==='Payment Details'&&kind==='invoices')) return scopeRows('payments').length ? <Table title="Payment history" rows={scopeRows('payments')} columns={[...columnsFor('payments',data,entities),col('actions','Actions',item=>relatedLink('payments',item.id,'View payment'))]} /> : <PageState message="No payment recorded yet" />
     if(tab==='Audit Timeline') return <Audit rows={data.audit.filter(item=>item.recordId===row.id)} />
     if(tab==='Billing Invoice') return <>
       <Facts items={[[ 'Billing invoice',row.number],['Legal invoice issuer',row.issuer],['Issuer reference',row.issuerId],['Billing account',row.subscriptionId ? <Link to={billingUrl('billing-subscriptions',row.subscriptionId,{tab:'Billing Account'})}>{account?.name ?? row.accountId}</Link> : account?.name],['Subscription payer at issue',row.payerName],['Payer reference at issue',row.payerRef],['Subscription',relatedLink('subscriptions',row.subscriptionId)],['Invoice date',row.issued],['Due date',row.due],['Amount',money(row.amount,row.currency)],['Payment status',<Status value={row.status} />]]} />
-      <Table title="Invoice line items" rows={[[ 'Plan charge',row.planCharge],...(row.overUsageCharge ? [['Over-usage charge',row.overUsageCharge]] : []),['Total',row.amount]].map(([name,amount])=>({ id:name,name,amount }))} columns={[col('name','Item'),col('amount','Amount',item=>item.amount==null?'Unavailable':money(item.amount,row.currency))]} />
+      <Table title="Invoice line items" rows={[[ 'Plan charge',row.planCharge],...(accountUsage?.excess ? [['Overage · '+accountUsage.excess+' documents',row.overUsageCharge],['VAT',row.vatAmount]] : []),['Total',accountUsage?.excess && (row.overUsageCharge==null || row.vatAmount==null) ? undefined : row.amount]].map(([name,amount])=>({ id:name,name,amount }))} columns={[col('name','Item'),col('amount','Amount',item=>item.amount==null?'Pending server calculation':money(item.amount,row.currency))]} />
       {scopeRows('payments').filter(item=>item.receipt&&item.status==='Paid').map(item=><Link key={item.id} to={billingUrl('billing-payments',item.id,{tab:'Receipt'})}>View receipt {item.receipt}</Link>)}
     </>
     return <Facts items={[[ 'Payment reference',row.id],...(tab==='Receipt'?[['Receipt reference',row.receipt],['Legal invoice issuer',record(data.invoices,row.invoiceId)?.issuer]]:[]),['Related invoice',relatedLink('invoices',row.invoiceId,record(data.invoices,row.invoiceId)?.number)],['Billing account',row.subscriptionId ? <Link to={billingUrl('billing-subscriptions',row.subscriptionId,{tab:'Billing Account'})}>{account?.name ?? row.accountId}</Link> : account?.name],['Subscription payer',account?.payerName],['Subscription',relatedLink('subscriptions',row.subscriptionId)],['Payment date',row.paidAt],['Amount',money(row.amount,row.currency)],['Method','Bank Transfer'],...(row.status==='Failed'?[['Failure reason',row.reason ?? 'Unavailable']]:[]),['Transaction reference',row.transaction],['Status',<Status value={row.status} />]]} />
   }
   return <>
+    {kind==='subscriptions' && accountUsage?.excess>0 && <p className="status-warning">Over limit. Sending stops at limit, receiving never stops.</p>}
     {kind==='subscriptions' && ['Past due','Suspended','Cancelled'].includes(row.status) && <p className="status-warning">{row.status==='Past due'?billing.graceDays ? 'Payment overdue. Sending continues during the ' + billing.graceDays + '-day grace period. Receiving continues.' : 'Payment overdue. Sending is unavailable. Receiving continues.':row.status==='Suspended'?'Sending is suspended. Receiving continues.':'Prior invoices remain available for read-only access. Sending is unavailable.'}</p>}
     <section className="panel tenant-record-content billing-panel"><div className="phase-tenant-toolbar"><Status value={row.status} /><div className="tenant-actions">
       {actionsForUser.map(action=><button type="button" className="tenant-secondary" key={action} onClick={()=>action==='Update subscription' ? selectStatus(row) : open(action,row)}>{action}</button>)}

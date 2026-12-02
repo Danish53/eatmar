@@ -1,25 +1,23 @@
 ﻿import { permissionLabel } from './PermissionAccordion.jsx'
 import { permissionGroups, standardRoles } from './rolePreviewData.js'
+import { readCommercial } from '../billing/commercialPreview.js'
+import { tenantCommercial } from '../billing/commercialModel.js'
 import { readLocalTenantState } from '../tenants/localTenantState.js'
 
-const people = [
-  { id:'preview-admin', userId:'DEMO-001', name:'Preview Super Admin', email:'superadmin@example.test', userType:'Platform Super Admin', mfa:'On', role:'Super Admin', status:'Active', emailVerified:true },
-  { id:'preview-operations', userId:'DEMO-002', name:'Preview Operations', email:'operations@example.test', userType:'Platform Staff', mfa:'Off', role:'Operations', status:'Invited', invitationStatus:'Pending', invitedBy:'Preview Super Admin' },
-  { id:'preview-tenant-admin', userId:'DEMO-003', name:'Preview Tenant Admin', email:'tenant-admin@example.test', userType:'Tenant Admin', mfa:'On', role:'Tenant Admin', status:'Active', tenantId:'sample-tenant-01', emailVerified:true },
-]
+import { previewPeople } from './previewPeople.js'
 
 export function staticUserRequest(path) {
   const [route,query] = path.split('?')
   const filters = new URLSearchParams(query)
   const organizations = readLocalTenantState().filter(row=>row.legalEntityId).map(row=>({id:row.id,name:row.name,status:row.status,type:row.type}))
-  const users = people.map(user=>({ ...user, organizationName:organizations.find(row=>row.id===user.tenantId)?.name }))
+  const users = previewPeople.map(user=>({ ...user, invitedAt:user.createdAt, invitationStatus: user.status === 'Invited' ? user.inviteExpires > Date.now() ? 'Pending' : 'Expired' : undefined, organizationName:organizations.find(row=>row.id===user.tenantId)?.name }))
   const capabilities = { invite:false, sessions:false, actions:[] }
   if (route === 'roles') {
     const tenant = filters.get('tenant')
     return { actorId: 'preview-admin', title: organizations.find(row => row.id === tenant)?.name ?? 'Platform', capabilities: {},
       catalog: permissionGroups.map(group => ({name:group.name, items:group.codes.map(code => [code, permissionLabel(code, group.name)])})),
       roles: standardRoles.filter(role => role.scope === (tenant ? 'tenant' : 'platform')).map(role => ({
-        ...role, standard:true, status:'Active', createdAt:role.created, updatedAt:role.updated,
+        ...role, standard:true, status:'Active', createdAt:role.created, updatedAt:role.created,
         assignments: users.filter(user => user.role === role.name && (user.tenantId ?? null) === tenant).map(user => ({
           userId:user.id, userName:user.name, email:user.email, organization:user.organizationName ?? 'Platform', status:user.status, mfa:user.mfa,
         })),
@@ -29,7 +27,15 @@ export function staticUserRequest(path) {
   if (route.startsWith('users/')) {
     const user = users.find(row=>row.id===decodeURIComponent(route.slice(6)) && (row.tenantId ?? '')===(filters.get('tenant') ?? ''))
     if (!user) throw new Error('Demo user unavailable.')
-    return { user, capabilities, loginHistory:[], acrossTenants:user.tenantId ? [{ id:user.id, tenantId:user.tenantId, tenant:user.organizationName, roles:[user.role] }] : [] }
+    const role = standardRoles.find(row => row.name === user.role && row.scope === (user.tenantId ? 'tenant' : 'platform'))
+    const tenant = organizations.find(row => row.id === user.tenantId)
+    const plan = user.tenantId ? tenantCommercial(readCommercial(),user.tenantId).plan : undefined
+    const hasIntegration = plan?.features?.some(feature => ['API access','ERP integration','SFTP'].includes(feature))
+    const effective = permissionGroups.map(group => ({ name:group.name, items:group.codes.map(code => {
+      const reason = user.mfa !== 'On' ? 'MFA off' : ['Suspended','Archived'].includes(tenant?.status) ? 'Tenant suspended' : user.tenantId && !tenant ? 'Tenant record unavailable' : user.status !== 'Active' ? 'Account inactive' : user.tenantId && code.startsWith('integrations:') && !hasIntegration ? 'Not in plan' : !role?.permissions.includes(code) ? 'Role does not grant this permission' : null
+      return { code, label:permissionLabel(code,group.name), granted:!reason, reason }
+    }) }))
+    return { user, capabilities, rolePermissionCount:role?.permissions.length, loginHistory:[], assignments:role ? [{role:role.name, roleId:role.id}] : [], effective, acrossTenants:user.tenantId ? [{ id:user.id, tenantId:user.tenantId, tenant:user.organizationName, roles:[user.role] }] : [] }
   }
   const scope = filters.get('tenant')
   if (route!=='directory' && route!=='users') throw new Error('This action is unavailable in the static preview.')

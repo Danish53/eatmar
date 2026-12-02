@@ -8,6 +8,7 @@ import { userRequest } from './api.js'
 import { usePlatformPolicy } from './platformPolicy.js'
 import { useUserData } from './useUserData.js'
 import { UserDialog, userDate, userScope } from './UserAdminControls.jsx'
+import { isTenantPreview } from '../tenants/tenantFlowData.js'
 import TenantPill from '../tenants/TenantPill.jsx'
 
 const tabs = [['users', 'All Users'], ['invitations', 'Invitations']]
@@ -122,7 +123,7 @@ export default function UserDirectory({ tenant }) {
       column('name', 'User', row => <>{row.name}<small className="tenant-muted"> {row.email}</small></>),
       column('userId', 'User ID'), column('organizationName', 'Organization', row => row.organizationName ?? 'Platform'),
       column('userType', 'User Type'), role, column('emailVerified', 'Email Verification', row => row.emailVerified ? 'Verified' : 'Unverified'),
-      mfa, status, lastLogin, expiry, column('createdAt', 'Created', row => userDate(row.createdAt)), eye,
+      mfa, status, ...(!isTenantPreview() ? [lastLogin, expiry, column('createdAt', 'Created', row => userDate(row.createdAt))] : []), eye,
     ]
 
   async function exportUsers() {

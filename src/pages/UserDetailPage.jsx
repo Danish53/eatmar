@@ -94,6 +94,7 @@ function UserDetail({ id, tenant, tab }) {
     return <div className="user-permissions-layout">
       <section className="panel tenant-record-content user-permissions-card">
         <h3>Assigned roles</h3>
+      {Number.isInteger(data.rolePermissionCount) && <p className="tenant-muted">{data.rolePermissionCount} permissions</p>}
         <p>{roles.join(', ') || 'No role assigned.'}</p>
       </section>
       <section className="panel tenant-record-content user-permissions-card">

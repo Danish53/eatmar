@@ -123,7 +123,6 @@ export default function RolesPage() {
           <button type="button" className="tenant-secondary" onClick={() => edit('edit', role)}>Edit Role</button>
           <button type="button" className="tenant-secondary" onClick={() => open(role.status === 'Active' ? 'deactivate' : 'activate')}>{role.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
         </>}
-        {!role.standard && !role.assignments.length && capabilities.delete && <button type="button" className="tenant-secondary" onClick={() => open('delete')}>Delete Role</button>}
       </div>} />
       <section className="panel tenant-record-body">
         <AccessTabs label="Role details" tabs={details} active={tab} href={id => rolePath(role, { tab: id })} />
@@ -134,12 +133,13 @@ export default function RolesPage() {
               ['Permissions count', role.permissions.length], ['Status', <TenantPill value={role.status} />], ['Created', userDate(role.createdAt)],
               ['Last updated', userDate(role.updatedAt ?? role.createdAt)], ['Assigned users', new Set(role.assignments.map(row => row.userId)).size],
             ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || value === 0 ? value : '—'}</dd></div>)}</dl>
+            {role.name === 'Super Admin' && <p className="status-warning">At least one Active Super Admin must remain.</p>}
             {role.standard && <p className="tenant-muted">This is a system role. To customize it, copy it and edit the copy — the original remains unchanged.</p>}
             <h2>Recent changes</h2>
             <AuditTable scope="role" label="Recent changes" rows={(role.recentChanges ?? []).slice(0, 5)} emptyMessage="No changes yet." />
           </>}
           {tab === 'permissions' && <PermissionAccordion key={role.id} selected={role.permissions} catalog={data.catalog} />}
-          {tab === 'users' && <AssignedUsers key={role.id} role={role} actorId={data.actorId} canRemove={capabilities.assign} remove={row => open('unassign', row)} />}
+          {tab === 'users' && <AssignedUsers key={role.id} role={role} actorId={data.actorId} canRemove={capabilities.assign && !(role.name === 'Super Admin' && role.assignments.filter(row => row.status === 'Active').length <= 1)} remove={row => open('unassign', row)} />}
         </div>
       </section>
     </> : <>

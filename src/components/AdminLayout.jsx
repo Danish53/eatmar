@@ -1,6 +1,6 @@
 ﻿import { Suspense, useEffect, useRef, useState } from 'react'
 import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
 import { canOpen, currentNavigation, navigation, navigationUrl } from '../app/navigation.js'
 import logo from '../assets/logo.png'
@@ -17,6 +17,7 @@ export default function AdminLayout({ onSignOut, account }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const menuButton = useRef(null)
   const closeButton = useRef(null)
   const sidebar = useRef(null)
@@ -52,7 +53,7 @@ export default function AdminLayout({ onSignOut, account }) {
     if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
   }
 
-  const searchResults = visible.flatMap(({ items }) => items).filter(({ label, keywords = [] }) => [label, ...keywords].some(value => value.toLowerCase().includes(query.trim().toLowerCase())))
+  const searchResults = visible.flatMap(group => group.items.map(item => ({ ...item, group: group.label }))).filter(({ label, keywords = [] }) => [label, ...keywords].some(value => value.toLowerCase().includes(query.trim().toLowerCase())))
   const maySupport = canOpen({ permission: 'support:view' }, account)
 
   return <div className="admin-shell">
@@ -94,10 +95,21 @@ export default function AdminLayout({ onSignOut, account }) {
         </PageErrorBoundary>
       </main>
     </div>
-    {searchOpen && <UserDialog title="Search Workspace" close={() => setSearchOpen(false)} submit={(event) => { event.preventDefault(); setSearchOpen(false) }} label="Done" busy={false} showClose className="workspace-search-dialog">
-      <label className="workspace-search-label">Find a page<span className="workspace-search-input"><Search size={17} aria-hidden="true" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages..." autoFocus /></span></label>
-      <p className="workspace-search-caption">{query.trim() ? 'Matching pages' : 'Pages you can access'}</p>
-      {searchResults.length ? <ul className="foundation-search-results" aria-label="Search results">{searchResults.map((item) => <li key={item.id}><Link to={navigationUrl(item)} onClick={() => setSearchOpen(false)}><span className="workspace-search-result-icon"><item.icon size={16} aria-hidden="true" /></span><span className="workspace-search-result-label">{item.label}<small>Open page</small></span><ArrowRight size={15} aria-hidden="true" /></Link></li>)}</ul> : <p className="workspace-search-empty"><Search size={17} aria-hidden="true" />No pages match “{query.trim()}”. Try another search.</p>}
+    {searchOpen && <UserDialog title="Search Workspace" className="foundation-search-dialog" showClose hideCancel label="Open first result"
+      close={() => setSearchOpen(false)} submitDisabled={!searchResults.length} submit={event => {
+        event.preventDefault()
+        if (!searchResults.length) return
+        setSearchOpen(false)
+        navigate(navigationUrl(searchResults[0]))
+      }}>
+      <div className="foundation-search-input"><Search size={17} aria-hidden="true" />
+        <input type="search" aria-label="Search pages" placeholder="Search pages…" value={query} onChange={event => setQuery(event.target.value)} autoFocus />
+      </div>
+      {searchResults.length ? <ul className="foundation-search-results" aria-label="Matching pages">{searchResults.map(item =>
+        <li key={item.id}><Link to={navigationUrl(item)} onClick={() => setSearchOpen(false)}>
+          <span className="foundation-search-icon"><item.icon size={16} aria-hidden="true" /></span>
+          <span><strong>{item.label}</strong><small>{item.group}</small></span><ChevronRight size={14} aria-hidden="true" />
+        </Link></li>)}</ul> : <p className="foundation-search-empty" role="status">No pages match your search.</p>}
     </UserDialog>}
   </div>
 }

@@ -1,4 +1,8 @@
-﻿import { useState } from 'react'
+﻿import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
+import { freeQuota } from '../features/billing/commercialModel.js'
+import { billingMonth } from '../features/billing/commercialFixtures.js'
+import { readCommercial } from '../features/billing/commercialPreview.js'
+import { useState } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
@@ -20,7 +24,11 @@ const usedQuota = (row) => row.quotaUsed ?? (typeof row.usage?.sent === 'number'
 export default function TenantGroupsPage() {
   const [params, setParams] = useSearchParams()
   const [groups, setGroups] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem(groupStorage) ?? '[]') } catch { return [] }
+    let saved = []
+    try { saved = JSON.parse(sessionStorage.getItem(groupStorage) ?? '[]') } catch { /* Start with existing billing membership. */ }
+    const account = readCommercial().accounts.find(row => row.id === 'DEMO-BA-01')
+    const initial = account && { id: account.id, name: 'Juniper group', parentId: account.tenantId, memberIds: account.entityIds.filter(id => id !== account.tenantId), createdAt: account.createdAt, audit: [], billParent: true }
+    return initial && !saved.some(row => row.id === initial.id) ? [initial, ...saved] : saved
   })
   const [revision, refresh] = useState(0)
   const [dialog, setDialog] = useState(null)
@@ -38,13 +46,17 @@ export default function TenantGroupsPage() {
   const tab = tabs.find(([value]) => value === params.get('tab'))?.[0] ?? 'members'
   const memberFilter = params.get('member') ?? ''
   const localTenants = useLocalTenants()
+  const retries = useReportingRetries()
+  const commercial = readCommercial()
+  const invoiceTotal = ids => commercial.usage.filter(row => row.month === billingMonth && ids.includes(row.entityId)).reduce((sum,row) => sum + row.ar + row.ap, 0)
   const endpoint = id ? groupsApi + '/' + encodeURIComponent(id) : groupsApi
   const remote = useTenantResource(preview ? null : endpoint, revision)
   const group = id ? preview ? groups.find((item) => item.id === id && !item.removed) : remote.data?.group ?? remote.data : null
   const localRows = groups.filter((item) => !item.removed).map((item) => {
     const members = item.memberIds.map((memberId) => localTenants.find((row) => row.id === memberId)).filter(Boolean)
+      .map(row => ({...row, invoicesThisMonth:invoiceTotal([row.id]), quotaUsed:row.tin ? freeQuota(commercial,row.id)?.used : undefined}))
     return { ...item, parent: localTenants.find((row) => row.id === item.parentId), members,
-      invoicesThisMonth: members.reduce((sum, member) => sum + (member.invoicesThisMonth ?? member.invoices ?? 0), 0) }
+      invoicesThisMonth: invoiceTotal([item.parentId, ...item.memberIds]) }
   })
   const detail = preview && group ? localRows.find((item) => item.id === group.id) : group
   const parent = detail?.parent ?? detail?.parentTenant
@@ -57,7 +69,7 @@ export default function TenantGroupsPage() {
     (!preview || String(row.legalName ?? row.name).toLowerCase().includes(query.trim().toLowerCase())) &&
     (dialog?.type !== 'link' || (tenantIdOf(row) !== (detail?.parentId ?? tenantIdOf(parent ?? {})) && !occupied.has(tenantIdOf(row)) && !row.groupId && !members.some((member) => tenantIdOf(member) === tenantIdOf(row)))))
   const selected = candidates.find((row) => tenantIdOf(row) === selectedId)
-  const invoiceRows = preview ? members.flatMap((member) => (member.invoiceRecords ?? []).map((row) => ({ ...row, tenantId: tenantIdOf(member), memberName: member.name }))) : detail?.invoices ?? []
+  const invoiceRows = preview ? [parent,...members].filter(Boolean).flatMap(member => previewInvoiceRows(localTenants,null,tenantIdOf(member),retries).map(row=>({...row,memberName:member.name,amount:row.gross == null ? '—' : [row.gross,row.currency].filter(Boolean).join(' ')}))) : detail?.invoices ?? []
   const list = preview ? localRows : keyRows(resourceRows(remote.data))
 
   function open(type, member) { setDialog({ type, member }); setError(''); setQuery(''); setSelectedId(type === 'edit' ? detail?.parentId ?? '' : ''); setSeparate('') }
@@ -74,8 +86,9 @@ export default function TenantGroupsPage() {
     setError('')
     if (['create', 'link', 'edit'].includes(type) && !selected) { setError('Select an eligible active tenant.'); return }
     if (['create', 'edit'].includes(type) && !values.name) { setError('Enter a group name.'); return }
-    if (type === 'link' && (separate !== 'yes' || !selected.tin || !parent?.tin || selected.tin === parent.tin)) {
-      setError(separate !== 'yes' ? 'A group member must be a separate legal entity.' : 'The member and parent must have different verified TINs.')
+    if (type === 'link' && selected.tin && selected.tin === parent?.tin) { setError('This is a branch of the parent tenant, not a separate member.'); return }
+    if (type === 'link' && (separate !== 'yes' || !selected.tin || !parent?.tin || !(selected.participantId ?? selected.participant) || !(parent?.participantId ?? parent?.participant) || (selected.participantId ?? selected.participant) === (parent?.participantId ?? parent?.participant))) {
+      setError(separate !== 'yes' ? 'A group member must be a separate legal entity.' : 'The member and parent must have different verified TINs and Participant IDs.')
       return
     }
     if (type === 'delete' && (!preview || group.memberIds.length)) { setError('Unlink every member before deleting this group.'); return }
@@ -152,7 +165,7 @@ export default function TenantGroupsPage() {
       {['create', 'edit'].includes(dialog.type) && <label>Group name<input name="name" defaultValue={dialog.type === 'edit' ? detail.name : ''} required maxLength={120} /></label>}
       {['create', 'link', 'edit'].includes(dialog.type) && <>
         <label>Find an active tenant<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedId('') }} /></label>
-        <label>{dialog.type === 'link' ? 'Member tenant' : 'Parent tenant'}<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} required><option value="">Select active tenant</option>{candidates.map((row) => <option key={tenantIdOf(row)} value={tenantIdOf(row)}>{row.legalName ?? row.name}</option>)}</select></label>
+        <label>{dialog.type === 'link' ? 'Member tenant' : 'Parent tenant'}<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} required><option value="">Select active tenant</option>{candidates.map((row) => <option key={tenantIdOf(row)} value={tenantIdOf(row)}>{row.legalName ?? row.name}{dialog.type === 'link' ? ' · TIN ' + (row.tin || '—') + ' · Participant ID ' + ((row.participantId ?? row.participant) || '—') : ''}</option>)}</select></label>
       </>}
       {dialog.type === 'create' && <p className="tenant-muted">The parent tenant pays the bill. The group does not have its own TIN or Participant ID.</p>}
       {dialog.type === 'link' && <fieldset className="user-admin-dialog-fields"><legend>Is this member a separate legal entity?</legend>

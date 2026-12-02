@@ -1,6 +1,6 @@
 ﻿import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Eye, Mail, Search } from 'lucide-react'
+import { Mail, Search } from 'lucide-react'
 import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
 import { managedStatusTargets } from '../features/tenants/tenantDirectoryModel.js'
 import PreviewTenantDirectory from '../features/tenants/PreviewTenantDirectory.jsx'
@@ -93,7 +93,7 @@ function ManagedTenantDirectory() {
       if (id !== 'name') return values[id] ?? row[id] ?? '—'
       const route = tenantBase + '/' + encodeURIComponent(row.tenantId)
       const pending = !['Archived', 'Disconnected'].includes(tenantDisplayStatus(row)) && (['Invited', 'Pending'].includes(row.status) || ['Invited', 'Pending'].includes(row.invitationStatus ?? row.inviteStatus))
-      return <div className="super-tenant-row-name"><strong>{row.legalName ?? row.name}</strong>
+      return <div className="super-tenant-row-name">{isUuid(row.tenantId) ? <Link to={route} state={{ listUrl }}>{row.legalName ?? row.name}</Link> : <strong>{row.legalName ?? row.name}</strong>}
         {(row.parentName ?? row.parentCompanyName) && <small>Subsidiary of {row.parentName ?? row.parentCompanyName}</small>}
         {isUuid(row.tenantId) && row.status === 'Invited' && <div className="tenant-actions">
           {canInvite && pending && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'resend', row }) }}>Resend Invite</button>}
@@ -102,8 +102,7 @@ function ManagedTenantDirectory() {
       </div>
     },
   }))
-  columns.push({ id: 'actions', label: 'Actions', className: 'tenant-sticky-actions', render: (row) => isUuid(row.tenantId) &&
-    <Link className="tenant-row-action" to={tenantBase + '/' + encodeURIComponent(row.tenantId)} state={{ listUrl }} title="View" aria-label="View"><Eye size={15} aria-hidden="true" /></Link> })
+
 
   return <div className="tenants-view tenant-directory super-tenants">
     <header className="page-heading"><div><h1>Tenant Management</h1></div>

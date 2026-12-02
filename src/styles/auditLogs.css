@@ -1,3 +1,6 @@
 ﻿.audit-table td:first-child { white-space: nowrap; }
 .audit-actor-email { display: block; }
 .audit-message { white-space: pre-line; overflow-wrap: anywhere; }
+
+.audit-detail-drawer.tenant-status-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; max-width:100vw; border-radius:0; }
+.audit-detail-drawer td { overflow-wrap:anywhere; }

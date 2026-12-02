@@ -144,3 +144,8 @@
 .foundation-tenant-summary div, .foundation-health li { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--border); padding: 7px 0; font-size: 12px; }
 .foundation-tenant-summary dd { margin: 0; font-weight: 650; }
 .foundation-health li span:last-child { color: var(--muted); }
+.dashboard-volume-chart { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; text-align:center; }
+.dashboard-volume-month { min-width:0; display:grid; gap:5px; color:var(--muted); font-size:.75rem; }
+.dashboard-volume-month strong { color:var(--primary); }
+.dashboard-volume-track { height:105px; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--border); background:var(--surface-subtle); border-radius:6px 6px 0 0; }
+.dashboard-volume-track span { width:min(60%,40px); background:var(--primary); border-radius:4px 4px 0 0; }

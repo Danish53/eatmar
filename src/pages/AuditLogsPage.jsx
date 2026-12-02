@@ -2,9 +2,13 @@
 import { Download } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
+import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
+import { useLocalTenants } from '../features/tenants/localTenantState.js'
+import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
+import { demoAuditDirectory, demoAuditRows, recordDemoAuditExport } from '../features/users/demoAudit.js'
 import AuditTable from '../features/users/AuditTable.jsx'
 import { AccessSearch } from '../features/users/AccessControls.jsx'
-import { auditCategories, auditDenied } from '../features/users/auditModel.js'
+import { auditCategories, auditCsv, auditDenied } from '../features/users/auditModel.js'
 import { readManagedAccount, userRequest } from '../features/users/api.js'
 import { useUserData } from '../features/users/useUserData.js'
 import '../styles/tenantDirectory.css'
@@ -22,7 +26,12 @@ export default function AuditLogsPage() {
   const get = key => query.get(key) ?? ''
   const custom = get('range') === 'custom'
   const invalid = custom && (!get('from') || !get('to') || get('from') > get('to'))
-  const { data, error, loading } = useUserData(denied || invalid ? null : 'audit-logs?' + query, revision, 'audit-logs')
+  const preview = isTenantPreview()
+  const tenants = useLocalTenants()
+  const retries = useReportingRetries()
+  const remote = useUserData(denied || invalid || preview ? null : 'audit-logs?' + query, revision, 'audit-logs')
+  const { error, loading } = remote
+  const data = preview && !invalid ? demoAuditDirectory(demoAuditRows(tenants,previewInvoiceRows(tenants,null,null,retries)),query) : remote.data
   function change(key, value) {
     const next = new URLSearchParams(query)
     if (key !== 'page') next.delete('page')
@@ -35,7 +44,8 @@ export default function AuditLogsPage() {
     setExporting(true)
     setFailure('')
     try {
-      const { csv } = await userRequest('audit-logs/export', { data: Object.fromEntries(keys.map(key => [key, get(key)])) })
+      const { csv } = preview ? {csv:auditCsv(data.filtered)} : await userRequest('audit-logs/export', { data: Object.fromEntries(keys.map(key => [key, get(key)])) })
+      if (preview) recordDemoAuditExport(new URLSearchParams(keys.map(key=>[key,get(key)])), data.filtered.length)
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
       const link = document.createElement('a')
       link.href = url
@@ -47,7 +57,7 @@ export default function AuditLogsPage() {
     finally { setExporting(false) }
   }
 
-  const select = (label, key, options, empty) => <label>{label}<select value={get(key) || (key === 'range' ? '30' : '')} onChange={event => change(key, event.target.value)}>
+  const select = (label, key, options, empty) => <label>{label}<select value={get(key) || (key === 'range' ? (preview ? 'all' : '30') : '')} onChange={event => change(key, event.target.value)}>
     {empty && <option value="">{empty}</option>}
     {options.map(([id, name]) => <option value={id} key={id}>{name}</option>)}
   </select></label>
@@ -61,7 +71,7 @@ export default function AuditLogsPage() {
           {select('Category', 'category', auditCategories.map(value => [value, value]), 'All categories')}
           {select('Action', 'action', (data?.actions ?? []).map(value => [value, value]), 'All actions')}
           {select('Tenant', 'tenant', data?.tenants ?? [], 'All tenants')}
-          {select('Date range', 'range', [['1','Today'], ['7','Last 7 days'], ['30','Last 30 days'], ['custom','Custom range']])}
+          {select('Date range', 'range', [...(preview ? [['all','All dates']] : []), ['1','Today'], ['7','Last 7 days'], ['30','Last 30 days'], ['custom','Custom range']])}
           {custom && ['from', 'to'].map(key => <label key={key}>{key === 'from' ? 'From' : 'To'}<input type="date" value={get(key)} onChange={event => change(key, event.target.value)} /></label>)}
           {select('Result', 'result', [['Success', 'Success'], ['Failed', 'Failed']], 'All')}
           <button className="tenant-primary" type="button" disabled={!data?.canExport || invalid || loading || exporting || Boolean(error)} onClick={exportCsv}><Download size={15} aria-hidden="true" /> Export CSV</button>
@@ -70,7 +80,7 @@ export default function AuditLogsPage() {
         {(error || failure) && <p className="form-error" role="alert">{error || failure}</p>}
         {!data && !invalid && !error && <PageState type="loading" message="Loading audit logs…" />}
         {!invalid && !error && data && <div aria-busy={Boolean(loading)}>
-          <AuditTable rows={data.rows} />
+          <AuditTable rows={data.rows} details />
           <footer className="tenant-pagination"><span>{data.total} records · Page {data.page} of {data.pages}</span><div>
             <button type="button" disabled={loading || data.page <= 1} onClick={() => change('page', data.page - 1)}>Previous</button>
             <button type="button" disabled={loading || data.page >= data.pages} onClick={() => change('page', data.page + 1)}>Next</button>

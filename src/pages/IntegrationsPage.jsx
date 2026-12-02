@@ -69,7 +69,7 @@ function ConnectorList({ data, error, preview, filters, change, add }) {
         {select('Status', 'status', status, connectorStatuses.map(value => [value, value]), 'All')}
         {select('Tenant', 'tenant', tenant, (data?.tenants ?? []).map(row => [row.id, row.name]), 'All tenants')}
       </div>
-      {preview ? <p className="tenant-muted integration-note" role="status">{previewNote}</p> : error && <p className="form-error integration-note" role="alert">Could not load integrations.</p>}
+      {!preview && error && <p className="form-error integration-note" role="alert">Could not load integrations.</p>}
       <DataTable className="tenant-table integration-table" label="Integrations" rows={rows.slice((page - 1) * 10, page * 10)}
         columns={columns} emptyMessage={preview || data ? 'No integrations configured yet.' : error ? 'Integrations could not be loaded.' : 'Loading integrations…'} />
       {data && <footer className="tenant-pagination"><span>{rows.length} records · Page {page} of {pages}</span><div>

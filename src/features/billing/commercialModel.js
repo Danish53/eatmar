@@ -91,7 +91,7 @@ export function tenantCommercial(data, id) {
 
 export function freeQuota(data, entityId, today = date(new Date().toISOString())) {
   const quota = data.freeQuotas?.find(row => row.entityId === entityId)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(quota?.signedAt ?? '') || !Number.isInteger(quota.annualLimit) || quota.annualLimit < 0 || quota.signedAt > today) return null
+  if (!quota?.tin || !/^\d{4}-\d{2}-\d{2}$/.test(quota?.signedAt ?? '') || !Number.isInteger(quota.annualLimit) || quota.annualLimit < 0 || quota.signedAt > today) return null
   const year = Number(today.slice(0,4))
   const anniversary = (value) => {
     const [,, day] = quota.signedAt.split('-').map(Number)
@@ -175,6 +175,14 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
   return {...data,[kind]:create?[next,...data[kind]]:data[kind].map(row=>row.id===id?next:row),audit:[event,...data.audit]}
 }
 
+export function accountOverage(data, account, plan, month) {
+  if (!account || !Number.isFinite(plan?.invoices)) return null
+  const usage = data.usage.filter(row => row.month === month && account.entityIds.includes(row.entityId))
+  if (!usage.length) return null
+  const total = usage.reduce((sum,row)=>sum + row.ar + row.ap,0)
+  return { total, limit:plan.invoices, excess:Math.max(0,total-plan.invoices) }
+}
+
 export function usageRows(data,entities,period,yearly) {
   const byEntity=new Map()
   for(const row of data.usage) {
@@ -189,9 +197,13 @@ export function usageRows(data,entities,period,yearly) {
     const { account, plan, subscription } = tenantCommercial(data, row.entityId)
     const multiplier = yearly ? row.months : 1
     const caps={invoices:plan?.invoices*multiplier,api:plan?.api*multiplier,storage:plan?.storage,users:plan?.users,entities:plan?.entities}
-    const totals={invoices:row.ar+row.ap,api:row.api,storage:row.storage,users:row.users,entities:account?.entityIds.length}
-    const ratios=['invoices','api','storage'].filter(key=>Number.isFinite(caps[key])).map(key=>caps[key]===0?totals[key]?Infinity:0:totals[key]/caps[key])
-    return {...row,id:row.entityId,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:subscription?.status === 'Trial' ? 'Trial' : plan?.name,caps,totals,free:freeQuota(data,row.entityId),
+    const totals={invoices:row.ar+row.ap,api:row.api,storage:row.storage,users:data.seats?.[row.entityId],entities:account?.entityIds.length}
+    const accountVolume = account?.model === 'Group Billing' ? [...byEntity.values()].filter(item=>account.entityIds.includes(item.entityId)).reduce((sum,item)=>sum+item.ar+item.ap,0) : totals.invoices
+    const ratios=['invoices','api','storage'].filter(key=>Number.isFinite(caps[key])).map(key=>{
+      const volume = key==='invoices' ? accountVolume : totals[key]
+      return caps[key]===0 ? volume ? Infinity : 0 : volume/caps[key]
+    })
+    return {...row,id:row.entityId,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:subscription?.status === 'Trial' ? 'Trial' : plan?.name,caps,totals,free:record(entities,row.entityId)?.tin ? freeQuota(data,row.entityId) : null,
       status:ratios.some(value=>value>=1)?'Over limit':ratios.some(value=>value>=.8)?'Near limit':ratios.length?'Within limits':'No plan limits'}
   })
 }

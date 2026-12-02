@@ -30,8 +30,9 @@ export function readLocalTenantState() {
     }
     const migrated = data.map(tenant => {
       const sample = sampleTenants.find(row => row.id === tenant.id)
-      if (!sample || !tenant.audit?.some(event => event.id === sample.audit[0].id && event.after == null)) return tenant
-      return { ...tenant, audit: tenant.audit.map(event => event.id === sample.audit[0].id && event.after == null ? { ...event, before: null, after: sample.audit[0].after } : event) }
+      if (!sample) return tenant
+      const identity = sample.tin && tenant.trn === sample.trn ? { tin:tenant.tin || sample.tin, participantId:tenant.participantId || sample.participantId } : {}
+      return { ...tenant, ...identity, audit: (tenant.audit ?? []).map(event => event.id === sample.audit[0].id && event.after == null ? { ...event, before: null, after: sample.audit[0].after } : event) }
     })
     return previewFixtures ? [...migrated, ...sampleTenants.filter((sample) => !data.some(({ id }) => id === sample.id))] : data.filter(({ sample }) => !sample)
   } catch {

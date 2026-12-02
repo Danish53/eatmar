@@ -6,6 +6,8 @@ import DataTable from '../../components/DataTable.jsx'
 import { PageHeader, PageState } from '../../components/FoundationUI.jsx'
 import { messageKey, peppolPath } from '../peppol/operationsModel.js'
 import { UserDialog } from '../users/UserAdminControls.jsx'
+import AuditTable from '../users/AuditTable.jsx'
+import { demoAuditRows } from '../users/demoAudit.js'
 import FtaReportingDetails from './FtaReportingDetails.jsx'
 import { ftaRetryAllowed } from './ftaModel.js'
 import { canInspect, datePart, ftaIncomplete, labels, list, mask, normalized, text } from './invoiceMonitoring.js'
@@ -182,7 +184,7 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
       case 'fta': return <FtaReportingDetails row={row} />
       case 'logs': return <Logs row={row} />
       case 'retries': return <EvidenceTable label="Retry history" records={row.retryHistory} columns={retryColumns} empty="No retry attempts are recorded." />
-      case 'audit': return <Events events={row.auditEvents ?? row.events} />
+      case 'audit': return preview ? <AuditTable label="Invoice audit" rows={demoAuditRows([], [row]).filter(event=>event.category==='Invoice')} details /> : <Events events={row.auditEvents ?? row.events} />
       default: return null
     }
   }

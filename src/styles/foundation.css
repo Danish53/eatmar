@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --foundation-gap: 12px;
   --foundation-radius: 8px;
   --foundation-info: #255b8e;
@@ -49,3 +49,14 @@
   .foundation-coming-soon { gap: 12px; padding: 18px; }
   .foundation-coming-soon-icon { width: 42px; height: 42px; border-radius: 12px; }
 }
+
+.foundation-search-dialog.tenant-status-dialog { width:540px; }
+.foundation-search-input { position:relative; }
+.foundation-search-input svg { position:absolute; inset:50% auto auto 11px; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+.foundation-search-dialog .foundation-search-input input { width:100%; padding-inline-start:36px; }
+.foundation-search-results a { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; color:var(--primary); text-decoration:none; }
+.foundation-search-results li + li { border-top:1px solid var(--border); }
+.foundation-search-results a:focus-visible { background:var(--surface-hover); }
+.foundation-search-results strong { display:block; font-size:.8125rem; }
+.foundation-search-results small,.foundation-search-empty { display:block; font-size:.75rem; color:var(--muted); }
+.foundation-search-icon { display:grid; place-items:center; padding:7px; border-radius:6px; background:var(--surface-accent); }

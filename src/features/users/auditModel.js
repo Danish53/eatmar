@@ -1,5 +1,5 @@
 ﻿export const auditCategories = ['Tenant', 'User', 'Role', 'Subscription & Billing', 'Invoice', 'Group', 'System']
-export const auditHeaders = ['Date/Time', 'Actor', 'Action', 'Category', 'Tenant', 'Before → After', 'Reason / Error', 'Result']
+export const auditHeaders = ['Date/Time', 'Actor', 'Action', 'Category', 'Tenant', 'Before → After', 'Reason / Error', 'Result', 'Actions']
 export const auditDenied = 'You do not have permission to view Audit Logs.'
 const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
 export const auditTime = value => Number.isFinite(Date.parse(value)) ? formatter.format(new Date(value)).replace(/\b(am|pm)\b/i, part => part.toUpperCase()) : '—'
@@ -31,7 +31,7 @@ const allowedActions = new Set([
   'User invited', 'User accepted invite', 'User suspended', 'User reactivated', 'User role assigned', 'User role removed', 'User MFA enabled', 'User expired', 'User invite resent', 'User invite revoked', 'Invitation expired',
   'Role created', 'Role copied', 'Role edited', 'Role activated', 'Role deactivated', 'Role deleted',
   'Subscription created', 'Plan changed', 'Trial extended', 'Subscription suspended', 'Subscription cancelled', 'Subscription renewed', 'ASP invoice issued', 'ASP invoice paid', 'ASP invoice overdue',
-  'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group member linked', 'Group member unlinked', 'Group renamed',
+  'Invoice created', 'Invoice validated', 'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group member linked', 'Group member unlinked', 'Group renamed',
   'Login failed', 'MFA setup required', 'Audit logs exported', 'Platform settings updated',
 ])
 const subscriptionStatus = { Suspended: 'Subscription suspended', Cancelled: 'Subscription cancelled' }
@@ -85,5 +85,5 @@ export function auditCsv(rows) {
     return '"' + (/^[\s]*[=+@\-]/.test(text) && text !== '—' ? "'" + text : text).replaceAll('"', '""') + '"'
   }
   return [auditHeaders, ...rows.map(row => [auditTime(row.at), [row.actor, row.actorEmail].filter(Boolean).join('\n'), row.action, row.category, row.tenant,
-    auditTransition(row), auditMessage(row), row.result])].map(row => row.map(escape).join(',')).join('\r\n')
+    auditTransition(row), auditMessage(row), row.result, ''])].map(row => row.map(escape).join(',')).join('\r\n')
 }

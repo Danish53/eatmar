@@ -62,7 +62,7 @@ function SettingsCard({ section, values, environment, readOnly, saved }) {
       <fieldset className="platform-settings-grid" disabled={busy || readOnly}>
         {section === 'platform' && <>
           {input('Platform name', 'name', { required: true, maxLength: 80 })}
-          {input('Support email', 'supportEmail', { type: 'email', required: true, maxLength: 254 })}
+          {(!readOnly || value.supportEmail) && input('Support email', 'supportEmail', { type: 'email', required: true, maxLength: 254 })}
           <Locked label="Time zone">{value.timeZone} (locked)</Locked>
           <Locked label="Currency">{value.currency} (locked, UAE only)</Locked>
           <Locked label="Language">{value.language} (locked for now)</Locked>

@@ -14,6 +14,9 @@ export const sampleTenants = companyNames.map((name, index) => {
     taxVerification: index === 0 ? 'Verified (sample)' : 'Not Provided',
     trn: index === 0 ? '100000000012303' : '',
     profile: { legalId: 'SAMPLE-REG-' + (index + 1), legalType: 'TL', email: 'team' + index + '@example.test' },
+    tin: index === 0 ? '1000000000' : '',
+    participantId: index === 0 ? '0235:1000000000' : '',
+    agreementSignedAt: index === 0 ? '2026-10-18' : undefined,
     email: 'team' + index + '@example.test',
     branches: index === 0 ? [
       { id: 'sample-branch-01', name: 'Sample warehouse', city: 'Dubai', emirate: 'Dubai', country: 'AE', status: 'Active' },
