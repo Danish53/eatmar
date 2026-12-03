@@ -7,8 +7,9 @@ import { auditMessage, auditTime, auditTransition, auditValue } from './auditMod
 import '../../styles/auditLogs.css'
 
 const column = (id, label, render) => ({ id, label, render })
-export default function AuditTable({ rows, scope, label = 'Audit Logs', emptyMessage = 'No records match this view.', paginate = false, details = false }) {
-  const [selected,setSelected] = useState(null)
+export default function AuditTable({ rows, scope, label = 'Audit Logs', emptyMessage = 'No records match this view.', paginate = false, details = false, initialEventId }) {
+  const [selection,setSelected] = useState(undefined)
+  const selected = selection === undefined ? rows.find(row => row.id === initialEventId) : selection
   const [pageIndex, setPage] = useState(1)
   const pages = Math.max(1, Math.ceil(rows.length / 20))
   const page = Math.min(pageIndex, pages)

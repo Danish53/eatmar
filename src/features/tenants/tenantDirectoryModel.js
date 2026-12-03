@@ -4,13 +4,13 @@ export const pendingStatuses = ['Invited', 'In Onboarding', 'Pending Approval']
 const transitions = { Active: ['Suspended', 'Archived'], Suspended: ['Active', 'Archived'], 'Pending Approval': ['Active', 'Suspended', 'Archived'], 'In Onboarding': ['Archived'], Invited: [] }
 
 const statusPermission = { Suspended:'tenants:suspend', Archived:'tenants:archive', Active:'tenants:reactivate' }
-export const managedStatusTargets = (status,can) => (transitions[status] ?? []).filter(target=>target==='Active' && status==='Pending Approval' ? can('tenants:approve') && can('tenants:activate') : can(statusPermission[target]))
+export const managedStatusTargets = (status,can) => (transitions[status] ?? []).filter(target=>target==='Active' && status==='Pending Approval' ? can('tenants:approve') : can(statusPermission[target]))
 
 export const companyType = (tenant) => tenant.type ?? (tenant.parentId ? 'Subsidiary' : 'Parent Company')
 export const companyName = (tenant) => tenant.legalName ?? tenant.name
 export const tenantCountry = (tenant) => tenant.country ?? 'AE'
 export const eligibleParents = (rows, id) => rows.filter((row) => row.id !== id && companyType(row) === 'Parent Company' && !row.parentId && !['Archived', 'Suspended', 'Disconnected', 'Invited'].includes(row.status) && row.grant?.status !== 'Revoked')
-export const previewTargets = (tenant) => tenant.grant?.status === 'Revoked' ? [] : (transitions[tenant.status] ?? []).filter((target) => !(target === 'Active' && tenant.onboarding && tenant.status === 'Pending Approval'))
+export const previewTargets = (tenant) => tenant.grant?.status === 'Revoked' ? [] : (transitions[tenant.status] ?? [])
 export const onboardingLabel = (tenant) => tenant.stage === 'Complete' ? 'Completed' : tenant.stage ? 'In Progress' : 'Not Started'
 const normalize = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 

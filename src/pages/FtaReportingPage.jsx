@@ -91,10 +91,7 @@ export default function FtaReportingPage() {
       (!search || [row.number, row.buyer?.name, row.tenant].some(value => String(value ?? '').toLowerCase().includes(search)))
   }).sort((a, b) => datePart(b.issued).localeCompare(datePart(a.issued)))
   const metrics = [
-    ['Reported & Confirmed (this month)', matches.filter(row => {
-      const confirmed = Date.parse(tddEvidence(row).confirmedAt)
-      return row.reporting === 'Confirmed' && Number.isFinite(confirmed) && auditDay(confirmed).startsWith(today.slice(0, 7))
-    }).length],
+    ['Reported & Confirmed', matches.filter(row => row.reporting === 'Confirmed').length],
     ['Reporting (in progress)', matches.filter(row => row.reporting === 'Reporting').length],
     ['Failed', matches.filter(row => row.reporting === 'Rejected').length],
     ['Not reported', matches.filter(row => row.reporting === 'Not reported').length],
@@ -137,7 +134,8 @@ export default function FtaReportingPage() {
     id: label, label, render: row => index === 0 ? <Link to={invoiceDetailsPath(row, 'fta')} state={{ listUrl: '/operations/fta-reporting?' + params }}>{value(row)}</Link>
       : [4, 6, 7].includes(index) ? <><TenantPill value={value(row)} />
         {index === 7 && row.reporting === 'Not reported' && <small>{tddHelp['Not reported']}</small>}
-        {index === 7 && ftaIncomplete(row) && <small>Invoice incomplete — FTA reporting pending</small>}</>
+        {index === 7 && row.reporting === 'Rejected' && <small>Reporting result: Failed</small>}
+        {index === 7 && ftaIncomplete(row) && <small>Invoice incomplete — awaiting FTA confirmation</small>}</>
       : index === 10 ? <button type="button" className="tenant-row-action" title="View reporting details" aria-label={'View reporting for ' + (row.number ?? row.id)}
         onClick={() => setSelection(keyOf(row))}><Eye size={15} aria-hidden="true" /></button> : value(row),
   }))

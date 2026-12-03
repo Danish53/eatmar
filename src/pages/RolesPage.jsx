@@ -118,6 +118,7 @@ export default function RolesPage() {
     }} catalog={data.catalog} workspaces={workspaces} onSave={saveRole} onCancel={list} title={mode === 'copy' ? 'Copy Role' : undefined} /> : role ? <>
       <Link className="tenant-back" to={href({})}><ArrowLeft size={15} /> Back to roles</Link>
       <PageHeader title={role.name} actions={<div className="tenant-actions">
+        {!role.standard && !role.assignments.length && capabilities.delete && <button type="button" className="tenant-secondary" onClick={()=>open('delete')}>Delete Role</button>}
         {capabilities.create && <button type="button" className="tenant-primary" onClick={() => edit('copy', role)}>Copy Role</button>}
         {!role.standard && capabilities.edit && <>
           <button type="button" className="tenant-secondary" onClick={() => edit('edit', role)}>Edit Role</button>

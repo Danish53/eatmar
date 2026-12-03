@@ -154,8 +154,7 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
     if (action==='Change plan') {
       const plan=record(data.plans,input.planId)
       if (plan?.status!=='Active' || plan.id===target.planId) throw new Error('Choose a different active plan.')
-      if (!target.renewal || target.renewal <= date(now)) throw new Error('Set a future next billing date before scheduling a plan change.')
-      next={...target,pendingPlan:{ id:plan.id, rate:plan.price, cycle:plan.cycle, effective:target.renewal }}
+      next={...target,planId:plan.id,rate:plan.price,cycle:plan.cycle,pendingPlan:null}
     } else if (action==='Update subscription') {
       if (!['Suspend subscription','Cancel subscription'].includes(input.updateAction)) throw new Error('Choose a subscription action.')
       if (input.updateAction === 'Suspend subscription' && !['Active','Past due'].includes(target.status)) throw new Error('Only active or past due subscriptions may be suspended.')
@@ -200,10 +199,10 @@ export function usageRows(data,entities,period,yearly) {
     const totals={invoices:row.ar+row.ap,api:row.api,storage:row.storage,users:data.seats?.[row.entityId],entities:account?.entityIds.length}
     const accountVolume = account?.model === 'Group Billing' ? [...byEntity.values()].filter(item=>account.entityIds.includes(item.entityId)).reduce((sum,item)=>sum+item.ar+item.ap,0) : totals.invoices
     const ratios=['invoices','api','storage'].filter(key=>Number.isFinite(caps[key])).map(key=>{
-      const volume = key==='invoices' ? accountVolume : totals[key]
+      const volume = totals[key]
       return caps[key]===0 ? volume ? Infinity : 0 : volume/caps[key]
     })
-    return {...row,id:row.entityId,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:subscription?.status === 'Trial' ? 'Trial' : plan?.name,caps,totals,free:record(entities,row.entityId)?.tin ? freeQuota(data,row.entityId) : null,
+    return {...row,id:row.entityId,groupVolume:account?.model==='Group Billing' ? accountVolume : undefined,tenant:label(record(entities,row.entityId)),accountId:account?.id,plan:subscription?.status === 'Trial' ? 'Trial' : plan?.name,caps,totals,free:record(entities,row.entityId)?.tin ? freeQuota(data,row.entityId) : null,
       status:ratios.some(value=>value>=1)?'Over limit':ratios.some(value=>value>=.8)?'Near limit':ratios.length?'Within limits':'No plan limits'}
   })
 }

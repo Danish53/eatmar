@@ -1,8 +1,10 @@
 ﻿
 .super-tenant-search { display: block; width: min(100%, 390px); margin-bottom: 8px; }
 .super-tenant-row-name { display: grid; gap: 3px; }
-.tenant-table .super-tenant-row-name .tenant-actions { gap: 4px 9px; flex-wrap: wrap; font-size: .75rem; }
-.super-tenant-row-name .tenant-link-button { font-size: inherit; }
+.tenant-directory-company { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tenant-directory-company .super-tenant-row-name { min-width: 0; overflow-wrap: anywhere; }
+.tenant-invite-actions { flex: none; }
+.tenant-invite-menu .tenant-invite-delete { color: var(--danger, #b42318); }
 .tenant-skeleton { display: inline-block; width: clamp(45px, 8vw, 95px); height: 11px; border-radius: 4px; background: var(--surface-accent); vertical-align: middle; }
 .tenant-status[class*="tenant-pill-"] { background: #eef0f3; color: #424958; }
 .tenant-status.tenant-pill-in-onboarding { background: #e7f1ff; color: #204d87; }

@@ -4,7 +4,6 @@ import { AlertTriangle, ArrowLeft } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import DataTable from '../../components/DataTable.jsx'
 import { PageHeader, PageState } from '../../components/FoundationUI.jsx'
-import { messageKey, peppolPath } from '../peppol/operationsModel.js'
 import { UserDialog } from '../users/UserAdminControls.jsx'
 import AuditTable from '../users/AuditTable.jsx'
 import { demoAuditRows } from '../users/demoAudit.js'
@@ -102,6 +101,8 @@ function XmlViewer({ row, preview, account }) {
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <>
+    {row.demo && <p className="status-warning">TEST / DEMO XML — never send to Peppol or FTA.</p>}
+    {row.demo && !xml && <p className="tenant-muted">A complete PINT-AE 1.0.5 XML file with validation evidence is unavailable for this demo record.</p>}
     <Facts items={[['Availability',xml ? row.demo ? 'Demo XML available' : 'Available' : document && !canRead ? 'Access restricted' : 'Unavailable'],...(canRead ? field(document,[['reference','Document reference'],['checksum','Checksum'],['storedAt','Stored timestamp']]) : [])]} />
     {xml && <><pre className="invoice-xml" tabIndex={0} aria-label="Read-only invoice XML">{xml}</pre>
       {canExport && <div className="tenant-actions"><button type="button" className="tenant-secondary" onClick={copy}>Copy XML</button><button type="button" className="tenant-secondary" onClick={download}>Download {row.demo ? 'demo XML' : 'original XML'}</button></div>}</>}
@@ -143,7 +144,8 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
   function party(title, record) {
     return <section className="panel invoice-party"><h3>{title}</h3><Facts items={[
       ...field(record,[['name','Legal name'],['legalEntityId','Legal entity reference'],['address','Address']]),
-      ['TRN',mask(record?.trn)],['TIN',mask(record?.tin)],['Participant ID',record?.participantId ?? record?.participant],
+      ['TRN',row.demo ? record?.trn : mask(record?.trn)],['TIN',row.demo ? record?.tin : mask(record?.tin)],['Participant ID',record?.participantId ?? record?.participant],
+      ['Tax registration',record?.taxRegistered == null ? undefined : record.taxRegistered ? 'Registered' : 'Not registered'],['Phone',record?.phone],['Email',record?.email],
     ]} /></section>
   }
   const summaryParty = (title, record) => <section className="invoice-summary-party">
@@ -178,7 +180,7 @@ export default function InvoiceEvidencePage({ row, back, params, setParams, acco
       case 'transport': return <>
         <Facts items={[[ 'Exchange status',<StatusBadge value={text(row.exchange)} />],...(!sent ? [['Receipt status',<StatusBadge value={text(row.receipt)} />],['ERP delivery',<StatusBadge value={text(row.erp)} />]] : []),...field(row.transport,[['sender','Sender participant ID'],['receiver','Receiver participant ID'],['documentTypeId','Document type ID'],['processId','Process ID'],['id','Transport ID'],['accessPoint','Access Point reference'],['submittedAt','Submission timestamp'],['requestReference','Request reference'],['responseStatus','Transport response status'],['as4Status','AS4 status'],['receiptStatus','MDN / receipt status'],['receiptAt','MDN timestamp'],['evidence','Delivery evidence']]),
           ['Peppol message ID',row.peppolMessageId ?? row.messageId],['ERP delivery reference',row.erpDeliveryReference]]} />
-        {preview && previewFixtures && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to={peppolPath('as4-messages',row.transport.environment,messageKey(row.tenantId,row.id,row.transport.id))}>View AS4 / MDN monitor</Link>}
+        {preview && previewFixtures && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to="/operations/monitoring">View AS4 / MDN monitor</Link>}
         {!sent && <EvidenceTable label="ERP delivery events" records={row.erpDeliveryHistory} columns={eventColumns} empty="No ERP delivery evidence is available." />}
       </>
       case 'fta': return <FtaReportingDetails row={row} />

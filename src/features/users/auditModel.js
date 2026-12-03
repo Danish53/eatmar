@@ -23,7 +23,7 @@ const actions = {
   'Company information updated': 'Tenant edited', 'Profile updated': 'Tenant edited', 'Organization profile updated': 'Tenant edited',
   'Change plan': 'Plan changed', 'Create subscription': 'Subscription created', 'Extend trial': 'Trial extended',
   'Renew subscription': 'Subscription renewed', 'Local FTA retry recorded': 'Invoice retry',
-  'Subsidiary linked': 'Group member linked', 'Parent company changed': 'Group member linked', 'Subsidiary moved to another parent': 'Group member unlinked',
+  'Group Member Added': 'Group member linked', 'Subsidiary linked': 'Group member linked', 'Parent company changed': 'Group member linked', 'Subsidiary moved to another parent': 'Group member unlinked',
 }
 const tenantStatus = { Active: 'Tenant reactivated', Suspended: 'Tenant suspended', Archived: 'Tenant archived' }
 const allowedActions = new Set([
@@ -31,8 +31,9 @@ const allowedActions = new Set([
   'User invited', 'User accepted invite', 'User suspended', 'User reactivated', 'User role assigned', 'User role removed', 'User MFA enabled', 'User expired', 'User invite resent', 'User invite revoked', 'Invitation expired',
   'Role created', 'Role copied', 'Role edited', 'Role activated', 'Role deactivated', 'Role deleted',
   'Subscription created', 'Plan changed', 'Trial extended', 'Subscription suspended', 'Subscription cancelled', 'Subscription renewed', 'ASP invoice issued', 'ASP invoice paid', 'ASP invoice overdue',
-  'Invoice created', 'Invoice validated', 'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group member linked', 'Group member unlinked', 'Group renamed',
-  'Login failed', 'MFA setup required', 'Audit logs exported', 'Platform settings updated',
+  'Invoice created', 'Invoice submitted', 'FTA reporting failed', 'Invoice received', 'Invoice validated', 'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group member linked', 'Group member unlinked', 'Group renamed',
+  'Support ticket created', 'Support ticket assigned', 'Support ticket priority changed', 'Support ticket status changed', 'Support reply sent', 'Support internal note added',
+  'Login failed', 'MFA setup required', 'Audit logs exported', 'Platform settings updated', 'Grant revoked', 'Monitoring alert acknowledged', 'Monitoring alert resolved',
 ])
 const subscriptionStatus = { Suspended: 'Subscription suspended', Cancelled: 'Subscription cancelled' }
 
@@ -42,7 +43,7 @@ export function normalizeAudit(event, source, tenantName) {
   let action = actions[original] ?? original
   let category = source
   if (original === 'Status changed' && source === 'Tenant') {
-    action = event.before === 'Pending Approval' && event.after === 'Active' ? 'Tenant approved' : tenantStatus[event.after] ?? original
+    action = ['Pending Approval', 'In Onboarding'].includes(event.before) && event.after === 'Active' ? 'Tenant approved' : tenantStatus[event.after] ?? original
   } else if (original === 'Update subscription') {
     action = subscriptionStatus[event.after] ?? original
   } else if (source === 'User') {
@@ -57,8 +58,8 @@ export function normalizeAudit(event, source, tenantName) {
   if (action.startsWith('Group ')) category = 'Group'
   if (action === 'Invoice retry') category = 'Invoice'
   const commercial = source === 'Subscription & Billing'
-  const before = commercial ? { Status: event.before, Plan: event.priorPlan, Renewal: event.priorRenewal } : original === 'Status changed' ? { Status: event.before } : event.before
-  const after = commercial ? { Status: event.after, Plan: event.plan, Renewal: event.renewal } : original === 'Status changed' ? { Status: event.after } : event.after
+  const before = commercial ? { Status: event.before, Plan: event.priorPlan, Renewal: event.priorRenewal } : ['Status changed', 'Activation approved'].includes(original) ? { Status: event.before } : event.before
+  const after = commercial ? { Status: event.after, Plan: event.plan, Renewal: event.renewal } : ['Status changed', 'Activation approved'].includes(original) ? { Status: event.after } : event.after
   const changes = changedFields(before, after)
   if (!changes.length && !event.error && event.result !== 'Failed') return null
   return { id: event.id, at: event.at, actor: !event.actor || event.actorId === 'system' ? 'System (automatic)' : event.actor,
@@ -66,6 +67,7 @@ export function normalizeAudit(event, source, tenantName) {
     tenant: tenantName || (event.tenantId ? 'Tenant ' + event.tenantId : 'Platform'), changes,
     reason: event.reason, result: event.result ?? (event.error ? 'Failed' : 'Success'), error: event.error,
     code: event.code,
+    sourceEvent: event.sourceEvent, invoiceNumber: event.invoiceNumber,
     resourceId: event.resourceId ?? event.recordId, roleId: event.roleId }
 }
 

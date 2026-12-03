@@ -87,9 +87,9 @@ function confirmIdentity(token) {
 export async function userRequest(path, { data, signal, publicRequest = false } = {}) {
   if (staticPreview) {
     if (signal?.aborted) throw new DOMException('Request aborted.', 'AbortError')
-    if (data || publicRequest || sessionStorage.getItem('asp-demo-session') !== 'active') throw new Error('This action is unavailable in the static preview.')
+    if (publicRequest || sessionStorage.getItem('asp-demo-session') !== 'active') throw new Error('This action is unavailable in the static preview.')
     const { staticUserRequest } = await import('./staticUserPreview.js')
-    return staticUserRequest(path)
+    return staticUserRequest(path, data)
   }
   if (publicRequest) return request(path, data, null, signal)
 

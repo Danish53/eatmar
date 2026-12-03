@@ -1,11 +1,11 @@
 ﻿import { useState } from 'react'
-import { Building2, ClipboardList, Layers3, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { Building2, ClipboardList, Layers3, Search, ShieldCheck, ShieldOff } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/FoundationUI.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import TenantPill from './TenantPill.jsx'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import { TenantStatusConfirm, TenantStatusControl } from './TenantStatusControl.jsx'
+import { TenantInviteActions, TenantStatusConfirm, TenantStatusControl } from './TenantStatusControl.jsx'
 import { TenantEditorDialog } from './TenantEditor.jsx'
 import TenantInviteDialog from './TenantInviteDialog.jsx'
 import { changeLocalTenant, tenantBase, tenantStatuses, useLocalTenants } from './localTenantState.js'
@@ -18,11 +18,11 @@ import { sourceLabel, tenantDisplayStatus } from './tenantFlowData.js'
 
 function ProspectActions({ row, open }) {
   if (row.status !== 'Invited') return null
-  return <div className="tenant-actions">
-    <button className="tenant-link-button" type="button" onClick={() => open('resend', row)}>Resend Invite</button>
-    <button className="tenant-link-button" type="button" onClick={() => open('revoke-invite', row)}>Revoke Invite</button>
-    {!row.grant && !row.grantStatus && !row.legalEntityId && !row.invoiceRecords?.length && <button type="button" className="tenant-row-action" title="Delete invite" aria-label="Delete invite" onClick={() => open('delete-invite', row)}><Trash2 size={15} aria-hidden="true" /></button>}
-  </div>
+  const canDelete = !row.grant && !row.grantStatus && !row.legalEntityId && !row.tin && !row.trn && !row.participantId && !row.invoiceRecords?.length && !row.invoicesThisMonth && !row.invoices && !row.quotaUsed
+  return <TenantInviteActions name={companyName(row)}
+    resend={() => open('resend', row)}
+    revoke={() => open('revoke-invite', row)}
+    remove={canDelete ? () => open('delete-invite', row) : undefined} />
 }
 
 export default function PreviewTenantDirectory() {
@@ -30,7 +30,7 @@ export default function PreviewTenantDirectory() {
   const records = useLocalTenants().map((row) => {
     const { subscription, plan } = tenantCommercial(data, row.id)
     const usage = data.usage.find(item => item.entityId === row.id && item.month === billingMonth)
-    return { ...row, invoicesThisMonth: usage ? usage.ar + usage.ap : undefined, plan: plan?.name, trial: subscription?.status === 'Trial' }
+    return { ...row, invoicesThisMonth: usage ? usage.ar + usage.ap : row.status === 'Invited' ? 0 : undefined, plan: plan?.name, trial: subscription?.status === 'Trial' }
   })
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState(null)
@@ -41,10 +41,11 @@ export default function PreviewTenantDirectory() {
   const limit = tenantPageSizes.includes(Number(params.get('limit'))) ? Number(params.get('limit')) : 10
   const planNames = [...new Set(data.plans.map(plan => plan.name))]
   if (records.some(row => row.trial)) planNames.push('Trial')
+  const sourceOptions = [['', 'All'], ...[...new Set(records.map(row => row.source).filter(Boolean))].map(source => [source, sourceLabel(source)])]
   const legacyFilters = [['emirate', 'Emirate', emirates], ['plan', 'Plan', planNames], ['stage', 'Onboarding stage', [...steps, 'Pending Approval', 'Complete']]]
   const query = (search || params.get('q') || '').trim().toLowerCase()
   const matches = records.filter((row) => {
-    return (!type || companyType(row) === type) && (!status || row.status === status)
+    return (!type || companyType(row) === type) && (!status || tenantDisplayStatus(row) === status) && (!params.get('source') || row.source === params.get('source'))
       && legacyFilters.every(([key]) => !params.get(key) || (key === 'plan' && params.get(key) === 'Trial' ? row.trial : row[key] === params.get(key)))
       && [companyName(row), row.email, row.contactEmail, row.trn, row.tin, row.participantId ?? row.participant].some((value) => String(value ?? '').toLowerCase().includes(query))
   }).sort((a, b) => (b.joinedAt ?? '').localeCompare(a.joinedAt ?? ''))
@@ -80,9 +81,9 @@ export default function PreviewTenantDirectory() {
     ['Subsidiaries', records.filter((row) => companyType(row) === 'Subsidiary').length, Layers3],
   ]
   const columns = [
-    { id: 'name', label: 'Company Name', render: (row) => <div className="super-tenant-row-name"><Link to={route(row)} state={{ listUrl }}>{companyName(row)}</Link>
+    { id: 'name', label: 'Company Name', render: (row) => <div className="tenant-directory-company"><div className="super-tenant-row-name"><Link to={route(row)} state={{ listUrl }}>{companyName(row)}</Link>
       {parentNames.has(row.parentId) && <small>Subsidiary of {parentNames.get(row.parentId)}</small>}
-      <ProspectActions row={row} open={open} /></div> },
+      </div><ProspectActions row={row} open={open} /></div> },
     { id: 'trn', label: 'TRN', render: (row) => row.trn || '—' },
     { id: 'tin', label: 'TIN', render: (row) => row.tin || '—' },
     { id: 'participant', label: 'Participant ID', render: (row) => (row.participantId ?? row.participant) || '—' },
@@ -91,7 +92,7 @@ export default function PreviewTenantDirectory() {
     { id: 'source', label: 'Source', render: (row) => ['EmaraTax','EmaraTax appointment','Invite','API'].includes(row.source) ? sourceLabel(row.source) : '—' },
     { id: 'grant', label: 'Grant Status', render: (row) => <TenantPill value={row.grant?.status ?? row.grantStatus} /> },
     { id: 'plan', label: 'Plan', render: (row) => row.plan || '—' },
-    { id: 'invoices', label: 'Invoices This Month', render: (row) => row.invoicesThisMonth ?? row.invoices ?? '—' },
+    { id: 'invoices', label: 'Usage This Month', render: (row) => row.invoicesThisMonth ?? row.invoices ?? '—' },
     { id: 'joinedAt', label: 'Joined Date', render: (row) => formatTenantDate(row.joinedAt ?? row.joined) },
   ]
   const select = (key, label, value, options) => <label key={key}>{label}<select value={value} onChange={(event) => update(key, event.target.value)}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -108,7 +109,8 @@ export default function PreviewTenantDirectory() {
         <label className="tenant-search super-tenant-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search by company name, email, TRN, TIN or Participant ID" placeholder="Search tenants" value={search || params.get('q') || ''} onChange={(event) => update('search', event.target.value)} /></label>
       </div>
       <div className="tenant-filters phase-tenant-filters">
-        {select('status', 'Status', status, options(tenantStatuses))}
+        {select('status', 'Status', status, options([...tenantStatuses, 'Disconnected']))}
+        {select('source', 'Source', params.get('source') ?? '', sourceOptions)}
         {legacyFilters.map(([key, label, values]) => select(key, label, params.get(key) ?? '', options(values)))}
         <button type="button" className="tenant-secondary" onClick={() => setParams({})}>Clear filters</button>
       </div>

@@ -18,7 +18,7 @@ export const allPermissions = permissionGroups.flatMap(({ codes }) => codes)
 
 const standard = [
   ['super-admin', 'platform', 'Super Admin', 'Administers platform settings, access and operations.', allPermissions],
-  ['operations', 'platform', 'Operations', 'Monitors tenants, invoice delivery and the network.', ['dashboard:view', 'tenants:view', 'invoices:view', 'peppol:monitor']],
+  ['operations', 'platform', 'Operations', 'Monitors tenants, invoice delivery and the network.', ['dashboard:view', 'tenants:view', 'invoices:view', 'peppol:view']],
   ['support', 'platform', 'Support', 'Reviews tenant and customer information for support.', ['dashboard:view', 'tenants:view', 'customers:view']],
   ['billing', 'platform', 'Billing', 'Manages subscriptions and billing reports.', ['dashboard:view', 'billing:view', 'billing:manage', 'reports:view']],
   ['auditor', 'platform', 'Read-only Auditor', 'Reviews records and exports audit reports.', ['dashboard:view', 'audit:view', 'audit:export', 'reports:view']],

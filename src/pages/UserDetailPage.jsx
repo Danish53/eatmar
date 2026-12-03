@@ -99,11 +99,13 @@ function UserDetail({ id, tenant, tab }) {
       </section>
       <section className="panel tenant-record-content user-permissions-card">
         <h3>Effective permissions</h3>
+        {data.effective?.length > 0 && <p className="tenant-muted">{data.effective.flatMap(group => group.items).filter(item => item.granted).length} of {data.effective.flatMap(group => group.items).length} effective permissions</p>}
+        {user.status === 'Invited' && !user.tenantId && <p className="status-warning">MFA required. Access begins after the invitation is accepted and MFA is set up.</p>}
         {!data.effective?.length && <p className="tenant-muted">{data.effective ? 'No records yet' : 'Effective permissions are unavailable.'}</p>}
         {data.effective?.map(({ name, items }) => <details className="user-permission-module" key={name}>
           <summary>
             <strong>{name}</strong>
-            <span className="tenant-muted">{items.filter(item => item.granted).length} of {items.length} granted</span>
+            <span className="tenant-muted">{items.filter(item => item.granted).length} of {items.length} effective{items.some(item=>item.assigned && !item.granted) ? ' · '+items.filter(item=>item.assigned).length+' role grants' : ''}</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <DataTable className="tenant-table" label={name + ' permissions'} rows={items} rowKey={item => item.code} emptyMessage="No records yet" columns={[

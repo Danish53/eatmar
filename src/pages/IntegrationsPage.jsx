@@ -1,6 +1,12 @@
 ﻿import { useState } from 'react'
 import { ArrowLeft, Eye, Landmark, Network, Plus } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { readCommercial } from '../features/billing/commercialPreview.js'
+import { tenantCommercial } from '../features/billing/commercialModel.js'
+import { planFeatureAllowed } from '../features/billing/PlanEntitlements.jsx'
+import { useMonitoring } from '../features/monitoring.js'
+import { useLocalTenants } from '../features/tenants/localTenantState.js'
+import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
 import { staticPreview } from '../app/previewMode.js'
 import DataTable from '../components/DataTable.jsx'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
@@ -31,7 +37,7 @@ function Status({ row }) {
   return <><TenantPill value={value} />{reason && <small className="tenant-muted integration-status-note">{reason}</small>}</>
 }
 
-function ConnectorList({ data, error, preview, filters, change, add }) {
+function ConnectorList({ data, error, preview, filters, change, add, planNotice, health, tenants }) {
   const tab = integrationTabs.some(([id]) => id === filters.get('typeTab')) ? filters.get('typeTab') : 'all'
   const type = tab === 'all' ? filters.get('type') ?? '' : tab
   const query = (filters.get('q') ?? '').trim().toLowerCase()
@@ -53,21 +59,21 @@ function ConnectorList({ data, error, preview, filters, change, add }) {
     <option value="">{empty}</option>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
   </select></label>
   return <>
-    <PageHeader title="Integrations" description={subtitle} actions={(data?.capabilities?.create || !data) &&
+    <PageHeader title="Integrations" description={subtitle} actions={!planNotice && (data?.capabilities?.create || !data) &&
       <button type="button" className="tenant-primary" onClick={() => add(tab === 'all' ? null : tab)}><Plus size={15} aria-hidden="true" /> {typeButtons[tab]}</button>} />
-    <AccessTabs label="Integration sections" tabs={integrationTabs} active={tab} href={value => value === 'all' ? integrationPath : '?typeTab=' + value} />
+    <AccessTabs label="Integration sections" tabs={integrationTabs} active={tab} href={value => integrationPath + '?' + new URLSearchParams({ ...(filters.get('tenant') ? {tenant:filters.get('tenant')} : {}), ...(value==='all'?{}:{typeTab:value}) })} />
     {tab === 'all' && <div className="integration-platform">
       {[['peppol', 'Peppol Network', Network], ['fta', 'FTA Reporting', Landmark]].map(([key, name, Icon]) => <section className="panel tenant-record-content integration-platform-card" key={key}>
         <span className="integration-platform-icon"><Icon size={16} aria-hidden="true" /></span>
-        <div><h2>{name}</h2><p className="tenant-muted">Status: {data?.platform?.[key]?.verified ? data.platform[key].status : 'Unavailable'}</p></div>
+        <div><h2>{name}</h2><p className="tenant-muted">Status: {health.find(service => service.id === key)?.status}</p></div>
       </section>)}
     </div>}
-    <section className="panel tenant-list-panel">
+    {planNotice ? <section className="panel tenant-record-content"><PageState message={planNotice} /></section> : <section className="panel tenant-list-panel">
       <div className="tenant-filters phase-tenant-filters">
         <AccessSearch label="Search integrations" value={filters.get('q') ?? ''} change={value => change('q', value)} />
         {tab === 'all' && select('Type', 'type', type, connectorTypes, 'All')}
         {select('Status', 'status', status, connectorStatuses.map(value => [value, value]), 'All')}
-        {select('Tenant', 'tenant', tenant, (data?.tenants ?? []).map(row => [row.id, row.name]), 'All tenants')}
+        {select('Tenant', 'tenant', tenant, tenants.map(row => [row.id, row.name]), 'All tenants')}
       </div>
       {!preview && error && <p className="form-error integration-note" role="alert">Could not load integrations.</p>}
       <DataTable className="tenant-table integration-table" label="Integrations" rows={rows.slice((page - 1) * 10, page * 10)}
@@ -76,7 +82,7 @@ function ConnectorList({ data, error, preview, filters, change, add }) {
         <button type="button" disabled={page <= 1} onClick={() => change('page', page - 1)}>Previous</button>
         <button type="button" disabled={page >= pages} onClick={() => change('page', page + 1)}>Next</button>
       </div></footer>}
-    </section>
+    </section>}
   </>
 }
 
@@ -89,7 +95,7 @@ function ConnectorDetail({ data, filters, open, edit, loading }) {
   const history = row.hasHistory !== false || Boolean(row.runCount || row.deliveryCount || row.runs?.length)
   const canDelete = !history && (row.type === 'webhook' || row.type === 'erp' && row.draft === true)
   const hasApprovedConfig = row.type !== 'erp' || row.specApproved && (row.transport !== 'SFTP' || row.sshKeySet)
-  const canTest = !locked && capabilities.has('test') && hasApprovedConfig
+  const canTest = !locked && !row.draft && capabilities.has('test') && hasApprovedConfig
   const command = (action, disabled = false, title) => <button type="button" className={action === 'activate' ? 'tenant-primary' : 'tenant-secondary'}
     disabled={disabled || loading} title={title} onClick={() => open(action)}>{action === 'test' && row.type === 'webhook' ? 'Test' : actionLabels[action]}</button>
   const overview = [
@@ -139,6 +145,7 @@ function ConnectorDetail({ data, filters, open, edit, loading }) {
 }
 
 export default function IntegrationsPage() {
+  const localTenants = useLocalTenants()
   const { connectorId } = useParams()
   const [filters, setFilters] = useSearchParams()
   const [revision, refresh] = useState(0)
@@ -147,9 +154,15 @@ export default function IntegrationsPage() {
   const [confirmation, setConfirmation] = useState(null)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
+  const { health } = useMonitoring(isTenantPreview() || staticPreview, revision)
   const path = connectorId ? integrationApi + '/' + encodeURIComponent(connectorId) : integrationApi
   const { data, error, loading } = useUserData(staticPreview ? null : path, revision, path)
-  const preview = staticPreview || error === 'Operation not found.' || error === 'User management API is unavailable.'
+  const scopedTenant = isTenantPreview() ? filters.get('tenant') : null
+  const { plan } = scopedTenant ? tenantCommercial(readCommercial(),scopedTenant) : {}
+  const feature = { webhook:'Webhooks', erp:'ERP & SFTP' }[filters.get('typeTab')]
+  const planNotice = scopedTenant && feature && !planFeatureAllowed(plan,feature) ? plan?.code==='START' ? 'Not included in your plan (Starter). Upgrade to Group to use this.' : 'Activate a plan to use this feature.' : ''
+  const preview = isTenantPreview() || staticPreview || error === 'Operation not found.' || error === 'User management API is unavailable.'
+  const tenants = data?.tenants ?? (preview ? localTenants : [])
 
   function change(key, value) {
     const next = new URLSearchParams(filters)
@@ -190,8 +203,8 @@ export default function IntegrationsPage() {
         <Link className="tenant-back" to={integrationPath}><ArrowLeft size={15} /> Back to integrations</Link>
         <PageHeader title="Integrations" description={subtitle} />
         <PageState type={preview ? 'empty' : error ? 'error' : 'loading'} message={preview ? previewNote : error ? 'Could not load this integration.' : 'Loading integration…'} />
-      </> : <ConnectorList data={data} error={error} preview={preview} filters={filters} change={change} add={initialType => setForm({ initialType })} />}
-    {form && <IntegrationForm {...form} tenants={data?.tenants ?? []} available={Boolean(path && data && (form.existing || data.capabilities?.create))}
+      </> : <ConnectorList health={health} data={data} tenants={tenants} error={error} preview={preview} planNotice={planNotice} filters={filters} change={change} add={initialType => setForm({ initialType })} />}
+    {form && <IntegrationForm {...form} tenants={tenants} available={Boolean(path && data && (form.existing || data.capabilities?.create))}
       close={() => setForm(null)} saved={saved} />}
     {receipt && <IntegrationReceipt receipt={receipt} close={() => setReceipt(null)} />}
     {confirmation && <UserDialog title={actionLabels[confirmation.action]} label={actionLabels[confirmation.action]} showClose

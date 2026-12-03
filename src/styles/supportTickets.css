@@ -1,0 +1,34 @@
+﻿.support-summary { display: grid; gap: 8px; }
+.support-summary p { margin: 0; font-size: .8125rem; }
+.support-view .tenant-list-panel .support-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
+.support-filters :is(input, select) { width: 100%; min-width: 0; }
+.support-view .support-table { min-width: 1060px; }
+.support-table td:is(:nth-child(2), :nth-child(3), :nth-child(4)) { white-space: normal; }
+.support-table td:nth-child(2) { min-width: 180px; }
+.support-table td:nth-child(8) :is(.tenant-status, small) { display: table; margin-top: 4px; }
+.support-drawer.tenant-status-dialog { width: min(100%, 630px); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
+.support-drawer :is(h3, p, ol) { margin: 0; }
+.support-drawer h3 { font-size: .875rem; }
+.support-drawer p { font-size: .8125rem; overflow-wrap: anywhere; }
+.support-detail-section { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.support-drawer .support-facts, .support-create-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.support-facts small, .support-drawer td small, .support-messages small { display: block; color: var(--muted); }
+.support-pills, .support-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.support-links { font-size: .8125rem; }
+.support-messages { display: grid; gap: 8px; padding: 0; list-style: none; }
+.support-messages li { display: grid; gap: 5px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; font-size: .8125rem; }
+.support-messages li p { white-space: pre-wrap; }
+.support-messages .support-internal-note { background: var(--surface-accent); }
+.support-composer { display: grid; gap: 8px; justify-items: start; }
+.support-composer label { width: 100%; }
+.support-action-bar button[aria-pressed=true] { background: var(--surface-accent); }
+.support-view .tenant-status:is(.tenant-pill-high,.tenant-pill-urgent), .support-drawer .tenant-status:is(.tenant-pill-high,.tenant-pill-urgent) { background: #ffedf0; color: #a22038; }
+.support-view .tenant-status.tenant-pill-waiting-on-tenant, .support-drawer .tenant-status.tenant-pill-waiting-on-tenant { background: #fff4de; color: #745216; }
+@media (max-width: 900px) {
+  .support-view .tenant-list-panel .support-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .support-summary .phase-tenant-kpis.four-column-kpis { grid-template-columns: minmax(0, 1fr); }
+  .support-drawer .support-facts, .support-create-grid { grid-template-columns: minmax(0, 1fr); }
+}
+

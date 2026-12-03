@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { ArrowLeft, Lock, Pencil } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import AuditTable from '../features/users/AuditTable.jsx'
-import { auditDenied, normalizeAudit } from '../features/users/auditModel.js'
+import { demoAuditRows } from '../features/users/demoAudit.js'
+import { auditDenied } from '../features/users/auditModel.js'
 import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
 import { userScope } from '../features/users/UserAdminControls.jsx'
@@ -19,7 +20,7 @@ import PreviewTenantPanels from '../features/tenants/PreviewTenantPanels.jsx'
 import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
 import FreeQuotaCard from '../features/billing/FreeQuotaCard.jsx'
 import { billingMonth } from '../features/billing/commercialFixtures.js'
-import { readCommercial } from '../features/billing/commercialPreview.js'
+import { activatePreviewPlan, readCommercial } from '../features/billing/commercialPreview.js'
 import { accountOverage, billingUrl, freeQuota, money, tenantCommercial, usageRows } from '../features/billing/commercialModel.js'
 import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
 import { tddEvidence, tddHelp } from '../features/invoices/ftaModel.js'
@@ -42,8 +43,9 @@ function LockedField({ label, value, hint }) {
   return <label className="tenant-locked-field">{label}<span><Lock size={14} aria-hidden="true" /><input readOnly value={value || '—'} /></span>{hint && <small>{hint}</small>}</label>
 }
 
-function Facts({ values }) {
-  return <dl className="tenant-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === '' ? '—' : value ?? '—'}</dd></div>)}</dl>
+function Facts({ values, omitMissing = false }) {
+  const visible = omitMissing ? values.filter(([, value]) => value != null && value !== '' && value !== '—') : values
+  return <dl className="tenant-facts">{visible.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === '' ? '—' : value ?? '—'}</dd></div>)}</dl>
 }
 
 export default function TenantDetailPage() {
@@ -73,7 +75,7 @@ function TenantDetail({ tenantId }) {
   const selected = aliases[requested] ?? requested
   const tab = tabs.find(([id]) => id === selected) ?? tabs[0]
   const back = state?.listUrl ?? tenantBase
-  const tenantAudit = useUserData(tenant && tab[0] === 'audit' && can('audit:view') ? 'audit-logs/tenant' + userScope(tenantId) : null, revision)
+  const tenantAudit = useUserData(!preview && tenant && tab[0] === 'audit' && can('audit:view') ? 'audit-logs/tenant' + userScope(tenantId) : null, revision)
   const tenantUsers = useUserData(tenant && tab[0] === 'overview' && can('users:view') ? 'users' + userScope(tenantId) : null)
 
   const direction = params.get('direction') === 'AP' ? 'AP' : 'AR'
@@ -94,6 +96,7 @@ function TenantDetail({ tenantId }) {
   const editable = preview && !['Archived', 'Disconnected'].includes(status)
   const parent = preview && local.find(({ id }) => id === tenant.parentId)
   const active = status === 'Active'
+  const canApprove = ['In Onboarding', 'Pending Approval'].includes(status) && can('tenants:approve')
   const targets = preview ? previewTargets(tenant) : managedStatusTargets(status,can)
   const open = (type, row, initialStatus) => { setFailure(''); setDialog({ type, row, initialStatus }) }
 
@@ -103,6 +106,11 @@ function TenantDetail({ tenantId }) {
     const type = dialog.type
     const data = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, value.trim()]))
     if (reasons.has(type) && !data.reason) { setFailure('Enter a reason.'); return }
+    if (type === 'choose-plan') {
+      try { activatePreviewPlan(tenant,data.plan);setDialog(null);setNotice('Test subscription activated. Invite users from the Users tab.');setParams({tab:'users'},{state}) }
+      catch (problem) { setFailure(problem.message) }
+      return
+    }
     if (type === 'status' && !targets.includes(data.status)) { setFailure('Select an available status.'); return }
     setBusy(true)
     try {
@@ -122,7 +130,7 @@ function TenantDetail({ tenantId }) {
     switch (tab[0]) {
       case 'overview': return <>
         {tenant.onboarding && <dl className="tenant-record-metrics"><div><dt>Onboarding checklist</dt><dd>{tenant.onboarding.status ?? 'Pending'}</dd></div></dl>}
-        <dl className="tenant-record-metrics">{[['Account status', <TenantPill value={status} />], ['Invoices this month', tenant.invoicesThisMonth ?? tenant.invoices], ['Users', tenantUsers.data?.total], ['Onboarding status', tenant.stage]].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        <dl className="tenant-record-metrics">{[['Account status', <TenantPill value={status} />], ['Usage This Month', tenant.invoicesThisMonth ?? tenant.invoices], ['Users', tenantUsers.data?.total], ['Onboarding status', tenant.stage]].filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         {typeof tenant.onboardingProgress === 'number' && <label className="super-tenant-progress">Onboarding progress<progress max={100} value={tenant.onboardingProgress} /></label>}
       </>
       case 'organization': return <>
@@ -131,7 +139,7 @@ function TenantDetail({ tenantId }) {
           <LockedField label="TIN" value={tenant.tin} /><LockedField label="Participant ID" value={participant} />
         </div>
         {active && <p className="tenant-muted super-tenant-lock"><Lock size={14} aria-hidden="true" /> Change needs platform approval</p>}
-        <Facts values={[[ 'Trade name', profile.tradeName], ['Trade licence', profile.licence ?? tenant.licence], ['Trade licence expiry', formatTenantDate(profile.licenceExpiry)],
+        <Facts omitMissing values={[[ 'Trade name', profile.tradeName], ['Trade licence', profile.licence ?? tenant.licence ?? profile.legalId], ['Trade licence expiry', formatTenantDate(profile.licenceExpiry)],
           ['Legal registration type', profile.legalType ?? tenant.legalType], ['Registration date', formatTenantDate(profile.registeredAt)], ['Registration ID', profile.legalId ?? tenant.legalId], ['Issuing authority', profile.authority ?? tenant.authority],
           ['Emirate', tenant.emirate], ['Full address', profile.address], ['City', profile.city], ['Postal code', profile.postalCode], ['Primary contact', profile.contactName], ['Phone', profile.phone], ['Email', profile.email ?? profile.contactEmail ?? tenant.contactEmail], ['Website', profile.website],
           ['Default currency', profile.currency ?? 'AED'], ['PDF logo', profile.logo && /^data:image\/(png|jpeg);base64,/.test(profile.logo) ? <img className="tenant-profile-logo" src={profile.logo} alt="Invoice PDF logo" /> : undefined],
@@ -150,22 +158,25 @@ function TenantDetail({ tenantId }) {
         {!locations.length && <p className="tenant-muted">No locations recorded.</p>}
       </>
       case 'tax': return <>
-        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : 'Not registered'], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant || '—'], ['VAT effective date', formatTenantDate(tenant.vatEffective)], ['Verification', tenant.taxVerification], ['FTA Tax Group reference', tenant.vatGroup?.name], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', tenant.mandates?.fta === 'Active' ? tenant.mandates?.peppol : !tenant.tin ? 'Peppol is not enabled' : 'Disabled until AE:FTA is active'], ['SMP record status', tenant.smp?.status]]} />
+        <Facts values={[[ 'VAT registered', typeof tenant.vatRegistered === 'boolean' ? tenant.vatRegistered ? 'Yes' : 'No' : tenant.trn ? 'Yes' : 'Not registered'], ['TRN', tenant.trn], ['TIN', tenant.tin], ['Participant ID', participant || '—'], ['VAT effective date', formatTenantDate(tenant.vatEffective)], ['Verification', tenant.taxVerification], ['FTA Tax Group reference', tenant.vatGroup?.name], ['VAT Tax Group member', tenant.vatGroup?.member ? 'Yes' : tenant.vatGroup ? 'No' : undefined], ['Representative TRN', tenant.vatGroup?.representativeTrn], ['AE:FTA mandate', tenant.mandates?.fta], ['Peppol', participant ? 'Enabled' : tenant.mandates?.peppol ?? 'Not enabled'], ['SMP record', tenant.smp?.id], ['SMP record status', tenant.smp?.status ?? 'Not registered']]} />
         {tenant.vatGroup?.member && <p className="tenant-muted">Each member keeps its own TIN and Participant ID.</p>}
         {!participant && !tenant.smp?.status && <p className="tenant-muted">No Peppol or e-invoicing information is available for this tenant.</p>}
         <h3>Grant</h3>{grant ? <>
-        <Facts values={[[ 'Grant ID', grant.grant_id ?? grant.id], ['Label', grant.label], ['Created date', formatTenantDate(grant.createdAt ?? grant.created_at)], ['External ID', grant.external_id ?? grant.externalId], ['Status', <TenantPill value={grant.status} />]]} />
+        <Facts values={[[ 'Grant ID', grant.grant_id ?? grant.id], ['Label', grant.label], ['Granted date', formatTenantDate(grant.createdAt ?? grant.created_at)], ['EmaraTax appointment date', formatTenantDate(grant.appointedAt)], ['External ID', grant.external_id ?? grant.externalId], ['Status', <TenantPill value={grant.status} />]]} />
         <h3>Scopes</h3>
         {grant.scopes?.length ? <ul className="super-tenant-scopes">{grant.scopes.map((scope) => <li className="tenant-status" key={scope}>{scope}</li>)}</ul> : <p className="tenant-muted">No scopes recorded.</p>}
         {grant.status === 'Active' && can('support:revoke_access') && <button type="button" className="tenant-secondary" onClick={() => open('grant')}>Revoke Grant</button>}
-      </> : <p className="tenant-muted">No grant recorded for this tenant.</p>}</>
+      </> : <p className="tenant-muted">Grant created when the business approves the app in EmaraTax.</p>}</>
       case 'users': return <UserDirectory tenant={{ id: tenantId, name: tenant.legalName ?? tenant.name }} />
       case 'invoices': {
         const allowed = can(direction === 'AR' ? 'invoices:view-sent' : 'invoices:view-received')
         const invoiceRows = !allowed ? [] : preview ? previewInvoiceRows(local,direction,tenantId,reportingRetries) :
           resourceRows(sub.data).filter(row => (!row.direction || row.direction === direction) && (!row.tenantId || row.tenantId === tenantId))
             .map(row => normalizeInvoice(row,direction,tenant))
+        const usage = preview && readCommercial().usage.find(row => row.month === billingMonth && row.entityId === tenantId)
+        const noRecords = usage && !previewInvoiceRows(local, null, tenantId, reportingRetries).length
         return <>
+          {noRecords && <p className="tenant-muted">{(usage.ar + usage.ap).toLocaleString('en-AE')} usage documents this month. 0 e-invoice records in this demo.</p>}
           <div className="company-view-switch" aria-label="Invoice direction" role="group">{[['AR', 'AR (Sent)'], ['AP', 'AP (Received)']].map(([value, label])=><button key={value} type="button" aria-pressed={direction === value} onClick={() => setParams({ tab: 'invoices', direction: value }, { state })}>{label}</button>)}</div>
           {allowed ? <DataTable className="tenant-table" rows={invoiceRows.map(withKey)} label="Tenant invoices" emptyMessage="No invoices are available in this direction." columns={[
             { id: 'number', label: 'Invoice Number', render: row => <Link to={invoiceDetailsPath(row)} state={{ listUrl: tenantBase + '/' + encodeURIComponent(tenantId) + '?tab=invoices&direction=' + direction }}>{row.number ?? invoiceId(row)}</Link> },
@@ -190,17 +201,20 @@ function TenantDetail({ tenantId }) {
         const rate = subscription?.rate ?? plan?.price
         return <>
           <div className="panel billing-panel"><h3>Plan</h3><p>{[plan?.name ?? subscription?.planName, rate != null && money(rate, plan?.currency), subscription?.cycle ?? plan?.cycle].filter(Boolean).join(' · ') || 'Not available — check subscription'}</p>
+            {!subscription && preview && active && <button type="button" className="tenant-primary" onClick={()=>open('choose-plan')}>Choose plan</button>}
             {subscription?.id && <Link className="tenant-link-button" to={billingUrl('billing-subscriptions', subscription.id)}>View subscription</Link>}
+            {preview && plan && <div className="tenant-actions">{[['erp','ERP & SFTP'],['webhook','Webhooks']].map(([key,name])=><Link className="tenant-link-button" key={key} to={'/operations/integrations?'+new URLSearchParams({tenant:tenantId,typeTab:key})}>{name} plan access</Link>)}</div>}
           </div>
           {tenant.tin ? <FreeQuotaCard quota={quota} /> : <section className="panel tenant-record-content"><h3>Free quota</h3><p>No TIN verified — free quota not available</p><p>Reset date · —</p></section>}
           <Facts values={[[ 'Seats', against(usage?.totals?.users ?? usage?.users ?? tenant.billing?.seats, plan?.users)],
-            ['Sent invoices this period', usage?.ar ?? usage?.sent], ['Received invoices this period', usage?.ap ?? usage?.received],
+            ['Usage This Month', usage?.totals?.invoices], ['Sent documents this period', usage?.ar ?? usage?.sent], ['Received documents this period', usage?.ap ?? usage?.received],
             ['Storage used / limit (GB)', against(usage?.storage, plan?.storage)], ['Next billing date', formatTenantDate(subscription?.renewal)],
             ['Subscription status', <TenantPill value={subscription?.status} />]]} />
           {!usage && <p className="tenant-muted">Not available — check subscription</p>}
+          {billingAccount?.model==='Group Billing' && groupUsage && <p className="tenant-muted">Group limit applies to the billing account ({groupUsage.total.toLocaleString('en-AE')}/{groupUsage.limit.toLocaleString('en-AE')}).</p>}
           {usage?.status === 'Near limit' && <p className="status-warning">Near limit. Receiving continues.</p>}
-          {(usage?.status === 'Over limit' || groupUsage?.excess>0) && <p className="form-error">Over limit. Receiving continues.</p>}
-          {Number.isFinite(usage?.caps?.invoices) && usage.totals.invoices >= usage.caps.invoices && <p className="form-error">Monthly limit reached — upgrade plan or wait for reset.</p>}
+          {usage?.status === 'Over limit' && <p className="form-error">Over limit. Receiving continues.</p>}
+          {(groupUsage?.excess > 0 || Number.isFinite(usage?.caps?.invoices) && usage.totals.invoices >= usage.caps.invoices) && <p className="form-error">Monthly sending limit reached. Receiving continues.</p>}
         </>
       }
       case 'certificates': return <DataTable className="tenant-table" rows={sectionRows('certificates').map(withKey)} label="Certificates" emptyMessage="No certificates are available." columns={[
@@ -213,7 +227,7 @@ function TenantDetail({ tenantId }) {
       ]} />
       case 'audit': {
         if (!can('audit:view')) return <p className="form-error" role="alert">{auditDenied}</p>
-        const localAudit = preview ? (tenant.audit ?? []).map(event => normalizeAudit({ ...event, tenantId }, 'Tenant', tenant.legalName ?? tenant.name)).filter(Boolean) : []
+        const localAudit = preview ? demoAuditRows([tenant], previewInvoiceRows(local, null, tenantId, reportingRetries)).filter(event => event.tenantId === tenantId) : []
         const events = [...new Map([...(tenantAudit.data ?? []), ...localAudit].map(event => [event.id, event])).values()]
           .sort((a,b) => Date.parse(b.at) - Date.parse(a.at))
         const matching = events.filter(event => (!auditFilter.action || event.action === auditFilter.action) &&
@@ -223,8 +237,8 @@ function TenantDetail({ tenantId }) {
             <label>Action<select value={auditFilter.action} onChange={event => setAuditFilter({ ...auditFilter, action: event.target.value })}>
               <option value="">All actions</option>{[...new Set(events.map(event => event.action))].map(value => <option key={value}>{value}</option>)}
             </select></label></div>
-          {!tenantAudit.data && (!preview || !localAudit.length && !tenantAudit.error) ? <p className={tenantAudit.error ? 'form-error' : 'tenant-muted'} role={tenantAudit.error ? 'alert' : 'status'}>{tenantAudit.error || 'Loading audit logs…'}</p>
-            : <AuditTable key={tenantId} scope="tenant" label="Tenant audit log" rows={matching} paginate details />}
+          {!preview && !tenantAudit.data ? <p className={tenantAudit.error ? 'form-error' : 'tenant-muted'} role={tenantAudit.error ? 'alert' : 'status'}>{tenantAudit.error || 'Loading audit logs…'}</p>
+            : <AuditTable key={tenantId} scope="tenant" label="Tenant audit log" rows={matching} emptyMessage="No records yet" paginate details />}
         </>
       }
       default: return null
@@ -236,7 +250,7 @@ function TenantDetail({ tenantId }) {
   return <div className="tenants-view tenant-directory tenant-record super-tenants">
     <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to tenants</Link>
     {(notice || state?.notice) && <p role="status" className="company-success">{notice || state.notice}</p>}
-    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantStatusControl row={tenant} targets={targets} select={selectStatus} /></div><div className="tenant-actions">{canEditTenant(tenant, preview) && <button className="tenant-secondary" type="button" onClick={() => open('edit')}><Pencil size={15} aria-hidden="true" /> Edit Tenant</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}<TenantStatusControl row={tenant} targets={targets} select={selectStatus} labeled /></div></div>
+    <header className="panel tenant-record-header"><div className="tenant-record-title"><div><h1>{tenant.legalName ?? tenant.name}</h1><TenantStatusControl row={tenant} targets={targets} select={selectStatus} /></div><div className="tenant-actions">{canEditTenant(tenant, preview) && <button className="tenant-secondary" type="button" onClick={() => open('edit')}><Pencil size={15} aria-hidden="true" /> Edit Tenant</button>}{canResend && <button className="tenant-secondary" type="button" onClick={() => open('resend')}>Resend Invite</button>}{canApprove && <button className="tenant-primary" type="button" onClick={() => open('approve')}>Approve</button>}<TenantStatusControl row={tenant} targets={targets} select={selectStatus} labeled /></div></div>
       {preview && <Facts values={[[ 'Tenant ID', tenant.id], ['Tenant type', companyType(tenant)], ['Parent company', parent ? <Link to={tenantBase + '/' + encodeURIComponent(parent.id)} state={{ listUrl: back }}>{companyName(parent)}</Link> : undefined]]} />}
       {<Facts values={[[ 'Participant ID', participant], ['TIN', tenant.tin], ['TRN', tenant.trn], ['Emirate', tenant.emirate], ['Joined date', formatTenantDate(tenant.joinedAt ?? tenant.joined)], ['Grant status', <TenantPill value={grant?.status ?? tenant.grantStatus} />]]} />}</header>
     {preview && tenant.legalEntityId && hasApprovedApplication(tenant) && <nav className="tenant-actions" aria-label="Go-live readiness">
@@ -250,8 +264,10 @@ function TenantDetail({ tenantId }) {
     {preview && dialog?.type === 'edit' && <TenantEditorDialog tenantId={tenant.id} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
     {dialog?.type === 'subsidiary' && <TenantInviteDialog initialType="Subsidiary" close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
     {dialog?.type === 'status' && <TenantStatusConfirm row={tenant} preview={preview} actor={account?.name} targets={targets} initialStatus={dialog.initialStatus} close={() => setDialog(null)} saved={(message) => { setDialog(null); setNotice(message); refresh((value) => value + 1) }} />}
-    {dialog && !['status', 'edit', 'subsidiary'].includes(dialog.type) && <UserDialog title={titles[dialog.type]} label="Confirm" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
+    {dialog?.type === 'approve' && <TenantStatusConfirm row={tenant} preview={preview} actor={account?.name} title="Approve Tenant" targets={['Active']} initialStatus="Active" fixedStatus close={() => setDialog(null)} saved={message => { setDialog(null); setNotice(message); refresh(value => value + 1) }} commit={async (status, reason) => { await tenantAction(tenantId, preview ? 'approve' : 'status', { status, reason, actor: account?.name }); setDialog(null); setNotice('Tenant approved.'); refresh(value => value + 1) }} />}
+    {dialog && !['status', 'approve', 'edit', 'subsidiary'].includes(dialog.type) && <UserDialog title={dialog.type==='choose-plan'?'Choose plan':titles[dialog.type]} label="Confirm" busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       {dialog.type === 'status' && <><p>Current status: <TenantPill value={status} /></p><label>New status<select name="status" required defaultValue=""><option value="">Select status</option>{targets.map((value) => <option key={value}>{value}</option>)}</select></label></>}
+      {dialog.type === 'choose-plan' && <><label>Plan<select name="plan" required defaultValue=""><option value="">Select a plan</option>{readCommercial().plans.filter(row=>['START','GROUP'].includes(row.code)&&row.status==='Active').map(row=><option key={row.id} value={row.id}>{row.name} · {money(row.price,row.currency)} {row.cycle}</option>)}</select></label><p className="tenant-muted">Test activation. Payment is not collected.</p></>}
       {dialog.type === 'branch' && <>{field('name', 'Branch name', '', 'text', true)}{field('code', 'Code')}{field('location', 'Address', '', 'text', true)}{field('city', 'City', '', 'text', true)}<label>Emirate<select name="emirate" required defaultValue=""><option value="">Select emirate</option>{emirates.map((value) => <option key={value}>{value}</option>)}</select></label>{field('contact', 'Contact person')}{field('phone', 'Contact number', '', 'tel')}<p>A branch uses the parent's Participant ID. No separate TIN, no separate Peppol ID, no separate tenant.</p></>}
       {dialog.type === 'resend' && <p>{companyName(tenant)}</p>}
       {dialog.type === 'grant' && <p className="status-warning">Revoking the grant disconnects this tenant.</p>}

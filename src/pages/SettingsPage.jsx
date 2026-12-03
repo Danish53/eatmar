@@ -1,4 +1,5 @@
-﻿import { useState } from 'react'
+﻿import PlanEntitlements from '../features/billing/PlanEntitlements.jsx'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import FoundationPage from './FoundationPage.jsx'
 import { Bell, Building2, Lock, ShieldCheck, Wallet } from 'lucide-react'
@@ -6,8 +7,8 @@ import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import { staticPreview } from '../app/previewMode.js'
 import { readManagedAccount, userRequest } from '../features/users/api.js'
 import { useUserData } from '../features/users/useUserData.js'
-import { platformDefaults, platformSections, sectionTitles } from '../features/users/platformSettingsModel.js'
-import { updatePlatformPolicy } from '../features/users/platformPolicy.js'
+import { platformSections, sectionTitles } from '../features/users/platformSettingsModel.js'
+import { readPlatformPolicy, savePreviewSupportSla, updatePlatformPolicy } from '../features/users/platformPolicy.js'
 import '../styles/tenantDirectory.css'
 import '../styles/platformSettings.css'
 
@@ -49,7 +50,8 @@ function SettingsCard({ section, values, environment, readOnly, saved }) {
     setNotice('')
     try {
       const payload = Object.fromEntries(fields[section].map(key => [key, typeof values[key] === 'number' ? Number(draft[key]) : draft[key]]))
-      const updated = await userRequest('platform-settings', { data: { section, values: payload } })
+      const updated = staticPreview && section === 'invoicing' ? savePreviewSupportSla(payload.highPriorityHours)
+        : await userRequest('platform-settings', { data: { section, values: payload } })
       saved(updated)
       setDraft(null)
       setNotice('Settings saved.')
@@ -87,16 +89,17 @@ function SettingsCard({ section, values, environment, readOnly, saved }) {
         {section === 'invoicing' && <>
           <Locked label="Invoice format">{value.invoiceFormat}</Locked>
           <Locked label="Record retention">{value.retention}</Locked>
-          <div><label className="tenant-check"><input type="checkbox" checked={value.emailNotifications} onChange={event => change('emailNotifications', event.target.checked)} /> Email notifications</label>
+          <div><label className="tenant-check"><input type="checkbox" disabled={staticPreview} checked={value.emailNotifications} onChange={event => change('emailNotifications', event.target.checked)} /> Email notifications</label>
             <small className="tenant-muted">Invoice rejection, tenant suspension and past-due alerts.</small>
           </div>
-          {input('Support SLA — High priority (hours)', 'highPriorityHours', { type: 'number', min: 1, step: 1, required: true })}
+          <div>{input('Support SLA — High priority (hours)', 'highPriorityHours', { type: 'number', min: 1, step: 1, required: true })}<small className="tenant-muted">This is our own SLA, not an MoF rule.</small></div>
           <div className="platform-setting-locked platform-setting-wide">
             <strong>Current environment: {environment}</strong>
             <p className="tenant-muted">Switch to Live from the banner after go-live checks.</p>
           </div>
         </>}
       </fieldset>
+      {section === 'billing' && <PlanEntitlements />}
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="company-success" role="status">{notice}</p>}
       <div className="tenant-actions platform-settings-actions">
@@ -114,7 +117,7 @@ export default function SettingsPage() {
   const denied = account && !account.permissions?.includes('platform:configure')
   const { data, error } = useUserData(personal || denied || staticPreview ? null : 'platform-settings')
   const [savedValues, setSavedValues] = useState(null)
-  const values = savedValues ?? data ?? (staticPreview ? platformDefaults : null)
+  const values = savedValues ?? data ?? (staticPreview ? readPlatformPolicy() : null)
   const environment = String(account?.environment).toLowerCase() === 'live' ? 'Live' : 'Test'
   function saved(updated) {
     setSavedValues(updated)
@@ -126,8 +129,8 @@ export default function SettingsPage() {
     {denied ? <PageState type="error" message={permissionsMessage} /> : error ? <PageState type="error" message={error.startsWith('Forbidden') ? permissionsMessage : error} /> :
       !values ? <PageState type="loading" message="Loading settings…" /> :
       <>
-        {staticPreview && <p className="tenant-muted">Settings are read-only in this preview.</p>}
-        {platformSections.map(section => <SettingsCard key={section} section={section} values={values[section]} environment={environment} readOnly={staticPreview} saved={saved} />)}
+        {staticPreview && <p className="tenant-muted">Support SLA changes are saved in this demo session.</p>}
+        {platformSections.map(section => <SettingsCard key={section} section={section} values={values[section]} environment={environment} readOnly={staticPreview && section !== 'invoicing'} saved={saved} />)}
       </>}
   </div>
 }

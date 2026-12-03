@@ -133,7 +133,7 @@ function InvoiceDirectory({ direction,params,setParams }) {
   return <div className="tenants-view tenant-directory super-tenants invoice-monitoring">
     <PageHeader title={title} description={sent?'Outgoing invoices issued by tenants':'Incoming invoices received by tenants'} />
     {allowed && !loading && !error && (preview||tenantId) && <dl className="phase-tenant-kpis" aria-label={title+' summary for selected tenant scope'}>{invoiceMetrics(rows,sent).map(([label,value],index)=>{
-      const Icon=icons[index]
+      const Icon=icons[index % icons.length]
       return <div className="panel" key={label}><dt><Icon size={14} aria-hidden="true" />{label}</dt><dd>{value ?? <span className="invoice-kpi-unavailable">Unavailable</span>}</dd></div>
     })}</dl>}
     <section className="panel tenant-list-panel">

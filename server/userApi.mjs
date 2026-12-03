@@ -66,11 +66,11 @@ async function handle(request, response, next, allowPreview) {
       if (post && route === 'step-up') return send(response, 200, await refreshMfa(token, actor, await read(request)))
     if (get && route === 'session') return send(response, 200, accountSummary(actor))
       if (get && route === 'platform-settings/policy') {
-        const { platform, security, billing } = platformSettings()
+        const { platform, security, billing, invoicing } = platformSettings()
         const { name } = platform
         const { inviteHours } = security
         const { usageAllowance, usageReset, graceDays } = billing
-        return send(response, 200, { platform: { name }, security: { inviteHours }, billing: { usageAllowance, usageReset, graceDays } })
+        return send(response, 200, { platform: { name }, security: { inviteHours }, billing: { usageAllowance, usageReset, graceDays }, invoicing: { highPriorityHours: invoicing.highPriorityHours } })
       }
       if (get && route === 'platform-settings') return send(response, 200, managePlatformSettings(actor))
       if (post && route === 'platform-settings') {

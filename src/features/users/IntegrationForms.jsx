@@ -69,7 +69,7 @@ export function IntegrationForm({ initialType, tenants, existing, available, clo
         {select('Transport', 'transport', [['SFTP','SFTP'], ['API','API']], existing?.transport ?? 'SFTP')}
         {select('File format', 'format', (formats?.length ? formats : ['JSON','XML']).map(value => [value,value]), existing?.format ?? 'JSON')}
       </div>
-      <p className="status-warning">Use only the provider's approved spec and sample files. Do not type a folder or schema from a guide.</p>
+      <p className="status-warning">Never code from unconfirmed folder names, file names or schemas — save as Draft (spec pending) until the vendor's approved spec is on file.</p>
       <label>Folder / Endpoint<input list="approved-integration-destinations" value={folder} onChange={event => setFolder(event.target.value)} disabled={!approved} required={approved} /></label>
       <datalist id="approved-integration-destinations">{destinations.map(value => <option key={value} value={value} />)}</datalist>
       {select('Polling', 'polling', [['15m','Every 15 min'], ['1h','Every hour'], ['1d','Daily']], existing?.polling ?? '1h')}

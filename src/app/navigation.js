@@ -1,5 +1,7 @@
 ﻿import { Activity, Building2, Cable, CircleAlert, ClipboardList, Database, FileDown, FileText, FileUp, Gauge, Headphones, Landmark, Layers3, LayoutDashboard, Network, Search, Send, Settings, ShieldCheck, ShieldKeyhole, Users, Wallet } from 'lucide-react'
 
+import { supportReadRoles } from '../features/supportTickets.js'
+
 export const navigation = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, path: '/dashboard' },
@@ -43,8 +45,8 @@ export const navigation = [
     { id: 'settings', label: 'Settings', icon: Settings, permission: 'platform:configure' },
   ] },
   { label: 'Operations', items: [
-    { id: 'monitoring', label: 'Monitoring', icon: Activity, permission: 'platform:configure', planned: 'Review service health, incidents and alerts.' },
-    { id: 'support-tickets', label: 'Support & Tickets', icon: Headphones, permission: 'support:view', planned: 'Review support requests and ticket history.' },
+    { id: 'monitoring', label: 'Monitoring', icon: Activity, permission: 'platform:configure' },
+    { id: 'support-tickets', label: 'Support & Tickets', icon: Headphones, permission: 'support:view' },
   ] },
   { label: 'Legacy', hidden: true, items: [
     { id: 'invoices', label: 'Invoices', icon: FileText },
@@ -58,7 +60,7 @@ export const navigation = [
 export const navigationItems = navigation.flatMap(({ items }) => items)
 export const routePath = (item) => item.path ?? '/operations/' + item.id
 export const navigationUrl = (item) => routePath(item) + (item.direction ? '?direction=' + item.direction : '')
-export const canOpen = (item, account) => !account || !item.permission || Boolean(account.permissions?.includes(item.permission))
+export const canOpen = (item, account) => !account || !item.permission || (item.id === 'support-tickets' ? !account.tenantId && (account.permissions?.includes(item.permission) || supportReadRoles.includes(account.role)) : Boolean(account.permissions?.includes(item.permission)))
 
 export function sectionPath(id) {
   const item = navigationItems.find((entry) => entry.id === id)

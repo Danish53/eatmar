@@ -1,7 +1,7 @@
 ﻿import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Mail, Search } from 'lucide-react'
-import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
+import { TenantInviteActions, TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
 import { managedStatusTargets } from '../features/tenants/tenantDirectoryModel.js'
 import PreviewTenantDirectory from '../features/tenants/PreviewTenantDirectory.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
@@ -20,7 +20,7 @@ export { TenantPill }
 
 const fields = [
   ['name', 'Company Name'], ['trn', 'TRN'], ['tin', 'TIN'], ['participant', 'Participant ID'], ['emirate', 'Emirate'], ['status', 'Status'],
-  ['source', 'Source'], ['grant', 'Grant Status'], ['plan', 'Plan'], ['invoices', 'Invoices This Month'], ['joined', 'Joined Date'],
+  ['source', 'Source'], ['grant', 'Grant Status'], ['plan', 'Plan'], ['invoices', 'Usage This Month'], ['joined', 'Joined Date'],
 ]
 const filters = [['status', 'Status', tenantStatuses], ['emirate', 'Emirate', emirates], ['plan', 'Plan', ['Starter', 'Group', 'Trial']], ['stage', 'Onboarding Stage', [...steps, 'Pending Approval', 'Complete']]]
 const isUuid = (id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
@@ -93,12 +93,14 @@ function ManagedTenantDirectory() {
       if (id !== 'name') return values[id] ?? row[id] ?? '—'
       const route = tenantBase + '/' + encodeURIComponent(row.tenantId)
       const pending = !['Archived', 'Disconnected'].includes(tenantDisplayStatus(row)) && (['Invited', 'Pending'].includes(row.status) || ['Invited', 'Pending'].includes(row.invitationStatus ?? row.inviteStatus))
-      return <div className="super-tenant-row-name">{isUuid(row.tenantId) ? <Link to={route} state={{ listUrl }}>{row.legalName ?? row.name}</Link> : <strong>{row.legalName ?? row.name}</strong>}
+      const name = row.legalName ?? row.name
+      function openInviteAction(type) { setFailure(''); setDialog({ type, row }) }
+      return <div className="tenant-directory-company"><div className="super-tenant-row-name">{isUuid(row.tenantId) ? <Link to={route} state={{ listUrl }}>{row.legalName ?? row.name}</Link> : <strong>{row.legalName ?? row.name}</strong>}
         {(row.parentName ?? row.parentCompanyName) && <small>Subsidiary of {row.parentName ?? row.parentCompanyName}</small>}
-        {isUuid(row.tenantId) && row.status === 'Invited' && <div className="tenant-actions">
-          {canInvite && pending && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'resend', row }) }}>Resend Invite</button>}
-          {canInvite && row.status === 'Invited' && <button type="button" className="tenant-link-button" onClick={() => { setFailure(''); setDialog({ type: 'revoke-invite', row }) }}>Revoke Invite</button>}
-        </div>}
+        </div>
+        {canInvite && isUuid(row.tenantId) && row.status === 'Invited' && <TenantInviteActions name={name}
+          resend={pending ? () => openInviteAction('resend') : undefined}
+          revoke={() => openInviteAction('revoke-invite')} />}
       </div>
     },
   }))

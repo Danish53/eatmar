@@ -118,7 +118,7 @@ export default function UserDirectory({ tenant }) {
       column('invitedBy', 'Invited By', row => row.invitedBy ?? '—'), column('invitedAt', 'Invited', row => userDate(row.invitedAt)),
       column('inviteExpires', 'Link Expiry', row => userDate(row.inviteExpires)),
       column('actions', 'Actions', row => row.canManageInvitation && ['Pending', 'Expired'].includes(row.invitationStatus)
-        ? <div className="tenant-actions">{action(row, 'resend-invitation')}{action(row, 'revoke-invitation')}</div> : eye.render(row)),
+        ? <div className="tenant-actions">{eye.render(row)}{action(row, 'resend-invitation')}{action(row, 'revoke-invitation')}</div> : eye.render(row)),
     ] : [
       column('name', 'User', row => <>{row.name}<small className="tenant-muted"> {row.email}</small></>),
       column('userId', 'User ID'), column('organizationName', 'Organization', row => row.organizationName ?? 'Platform'),

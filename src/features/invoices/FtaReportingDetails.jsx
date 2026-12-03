@@ -11,6 +11,7 @@ export function FtaFacts({ items }) {
 export default function FtaReportingDetails({ row }) {
   const evidence = tddEvidence(row)
   return <div className="fta-details">
+    {row.demo && row.reporting === 'Confirmed' && <p className="status-warning">TEST data — demo confirmation only, not a real FTA confirmation.</p>}
     <div className="fta-status-cards">
       <section className="panel tenant-record-content">
         <h3>Peppol delivery</h3>
@@ -25,7 +26,7 @@ export default function FtaReportingDetails({ row }) {
         <FtaFacts items={[
           ['Status', <TenantPill value={row.reporting} />], ['TDD ID', evidence.id], ['Last attempted', auditTime(evidence.attempted)],
           ['FTA confirmation reference', evidence.confirmation], ['Confirmation time', auditTime(evidence.confirmedAt)],
-          ...(row.reporting === 'Rejected' ? [['Error', evidence.error]] : []),
+          ...(row.reporting === 'Rejected' ? [['Reporting result', <TenantPill value="Failed" />], ['Error', evidence.error]] : []),
           ...(row.reporting === 'Withdrawn' ? [['Withdrawal reason', evidence.withdrawalReason], ['Correction invoice number', evidence.correctionNumber],
             ['Correction document ID', evidence.correctionDocumentId]] : []),
         ]} />

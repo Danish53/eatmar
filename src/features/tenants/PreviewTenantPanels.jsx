@@ -78,11 +78,11 @@ export default function PreviewTenantPanels({ tab, tenant, editable }) {
       {error && <p className="form-error" role="alert">{error}</p>}
       <DataTable className="tenant-table phase-tenant-table" rows={tenant.documents ?? []} label="Tenant documents" emptyMessage="No documents have been uploaded for this tenant." columns={[
       { id: 'name', label: 'Document' }, { id: 'type', label: 'Type' }, { id: 'uploaded', label: 'Uploaded', render: (row) => formatTenantDate(row.uploaded) },
-      { id: 'verification', label: 'Verification' }, { id: 'expiry', label: 'Expiry', render: (row) => formatTenantDate(row.expiry) },
+      { id: 'verification', label: 'Verification' }, { id: 'expiry', label: 'Expiry', render: (row) => row.expiry ? formatTenantDate(row.expiry) : 'No expiry' },
       { id: 'actions', label: 'Actions', render: (row) => <button type="button" className="tenant-link-button" onClick={() => setDocument(row)}>View details</button> },
     ]} />
       {document && <UserDialog title="Document details" label="Done" showClose close={() => setDocument(null)} submit={(event) => { event.preventDefault(); setDocument(null) }}>
-        <TenantFacts values={[[ 'Name', document.name], ['Type', document.type], ['Uploaded', formatTenantDate(document.uploaded)], ['Verification', document.verification], ['Expiry', formatTenantDate(document.expiry)], ['File', 'Unavailable']]} />
+        <TenantFacts values={[[ 'Name', document.name], ['Type', document.type], ['Uploaded', formatTenantDate(document.uploaded)], ['Verification', document.verification], ['Expiry', document.expiry ? formatTenantDate(document.expiry) : 'No expiry'], ['File', 'Unavailable']]} />
       </UserDialog>}
     </>
     default: return null

@@ -1,0 +1,45 @@
+﻿.monitoring-section { min-width: 0; display: grid; gap: 12px; }
+.monitoring-section h2 { margin: 0; font-size: 1rem; }
+.monitoring-section p { margin: 0; font-size: .8125rem; }
+.monitoring-health { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.monitoring-health-card { display: grid; grid-template-rows: 1fr auto auto; justify-items: start; align-items: start; gap: 8px; padding: 12px; color: inherit; text-align: left; font: inherit; cursor: pointer; box-shadow: none; }
+.monitoring-health-card:is(:hover, :focus-visible) { border-color: var(--primary); }
+.monitoring-card-heading { display: flex; justify-content: space-between; align-items: start; gap: 4px; width: 100%; }
+.monitoring-card-heading svg { flex: none; color: var(--muted); }
+.monitoring-card-heading strong { font-size: .875rem; overflow-wrap: anywhere; }
+.monitoring-health-card small { font-size: .75rem; }
+.monitoring-pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; gap: 18px; }
+.monitoring-pipeline > li { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: .8125rem; }
+.monitoring-pipeline > li > strong { font-size: .75rem; color: var(--muted); }
+.monitoring-pipeline > li > span { color: var(--primary); font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.monitoring-step-arrow { position: absolute; top: 14px; inset-inline-end: -17px; color: var(--muted); }
+.monitoring-pipeline .monitoring-drop { border-color: #a22038; }
+.monitoring-stage-invoices summary { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); cursor: pointer; }
+.monitoring-stage-invoices[open] summary svg { transform: rotate(180deg); }
+.monitoring-stage-invoices ul { display: grid; gap: 5px; list-style: none; margin: 6px 0 0; padding: 0; overflow-wrap: anywhere; }
+.monitoring-bottleneck { padding: 8px 10px; border-radius: 6px; background: #ffedf0; color: #a22038; }
+.monitoring-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0; padding: 0; color: var(--muted); font-size: .8125rem; }
+.monitoring-counts strong { margin-inline-start: 4px; color: var(--text); }
+.tenant-directory .monitoring-table { min-width: 600px; }
+.tenant-directory .monitoring-table td { white-space: normal; }
+.tenant-directory .monitoring-table td:first-child { white-space: nowrap; }
+.monitoring-alert-table td:nth-child(4) { min-width: 190px; }
+.monitoring-view .tenant-list-panel .monitoring-event-filters { grid-template-columns: minmax(150px, 2fr) repeat(3, minmax(90px, 1fr)); align-items: end; margin: 0; }
+.monitoring-event-filters .tenant-search { width: 100%; margin: 0; }
+.monitoring-drawer.tenant-status-dialog { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(100%, 460px); max-width: 100vw; border-radius: 0; }
+.monitoring-drawer .tenant-status-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.monitoring-drawer .monitoring-check-detail { margin: 0; }
+.tenant-status.tenant-pill-operational { background: #e4f5ed; color: #176747; }
+.tenant-status:is(.tenant-pill-down, .tenant-pill-critical) { background: #ffedf0; color: #a22038; }
+.tenant-status:is(.tenant-pill-degraded, .tenant-pill-warning) { background: #fff4de; color: #745216; }
+@media (max-width: 1080px) {
+  .monitoring-health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitoring-pipeline { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .monitoring-pipeline > li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .monitoring-step-arrow { display: none; }
+  .monitoring-stage-invoices { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .monitoring-health { grid-template-columns: minmax(0, 1fr); }
+  .monitoring-view .tenant-list-panel .monitoring-event-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

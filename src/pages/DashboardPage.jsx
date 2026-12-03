@@ -7,10 +7,11 @@ import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import { sectionPath } from '../app/navigation.js'
 import { billingMonth } from '../features/billing/commercialFixtures.js'
 import { readCommercial } from '../features/billing/commercialPreview.js'
-import { ftaIncomplete, invoiceMetrics } from '../features/invoices/invoiceMonitoring.js'
+import { ftaIncomplete, invoiceOutcome, invoiceStatusCounts } from '../features/invoices/invoiceMonitoring.js'
 import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
 import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
 import { useLocalTenants } from '../features/tenants/localTenantState.js'
+import { useMonitoring } from '../features/monitoring.js'
 import '../styles/dashboard.css'
 import '../styles/tenantDirectory.css'
 
@@ -36,6 +37,7 @@ function DashboardPanel({ title, aside, children }) {
 
 export default function DashboardPage() {
   const preview = previewFixtures && isTenantPreview()
+  const { health } = useMonitoring(isTenantPreview())
   const localTenants = useLocalTenants()
   const retries = useReportingRetries()
   const rows = preview ? previewInvoiceRows(localTenants, null, null, retries) : []
@@ -47,8 +49,8 @@ export default function DashboardPage() {
   }
   const ar = rows.filter(row=>row.direction==='AR').length
   const ap = rows.length-ar
-  const [, ...outcomes] = invoiceMetrics(rows, true)
-  const failed = outcomes.find(([label])=>label==='Failed / rejected')[1]
+  const outcomes = invoiceStatusCounts(rows)
+  const failed = rows.filter(row=>invoiceOutcome(row)==='Failed / rejected').length
   const usage = preview ? readCommercial().usage.filter(row=>row.month===billingMonth).reduce((sum,row)=>sum+row.ar+row.ap,0) : null
   const activity = localTenants.flatMap(tenant=>(tenant.audit ?? []).map(event=>({...event, tenant:tenant.name})))
     .sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,4)
@@ -71,7 +73,7 @@ export default function DashboardPage() {
     ['Total AP Invoices', preview ? ap : null, FileDown, 'ap-invoices'],
     ['Failed / Rejected Invoices', preview ? failed : null, CircleAlert, 'ar-invoices'],
     ['Pending FTA Reporting', preview ? pendingFta : null, Landmark, 'fta-reporting'],
-    ['Usage documents this month', usage, Cable, 'billing-usage'],
+    ['Usage volume this month (sent + received)', usage, Cable, 'billing-usage'],
   ]
   const today = new Date()
 
@@ -87,11 +89,11 @@ export default function DashboardPage() {
     </dl>
 
     <div className="dashboard-analytics">
-      <DashboardPanel title="Invoice overview">
+      <DashboardPanel title="Invoice Status Overview">
         {preview ? <>
-          <div className="foundation-overview-links"><Link to={sectionPath('ar-invoices')}>AR invoices <strong>{ar}</strong></Link><Link to={sectionPath('ap-invoices')}>AP invoices <strong>{ap}</strong></Link></div>
+          <div className="foundation-overview-links"><strong>{rows.length} invoices</strong><Link to={sectionPath('ar-invoices')}>AR invoices <strong>{ar}</strong></Link><Link to={sectionPath('ap-invoices')}>AP invoices <strong>{ap}</strong></Link></div>
           <ul className="dashboard-fta-list">
-            {outcomes.map(([label,count])=>[label,count,label==='FTA confirmed'?'reported':label==='Failed / rejected'?'failed':'pending']).map(([label, count, tone]) => <li className={'dashboard-fta-row fta-' + tone} key={label}>
+            {outcomes.map(([label,count])=>[label,count,['Delivered','FTA Confirmed'].includes(label)?'reported':['FTA Rejected','Peppol failed'].includes(label)?'failed':'pending']).map(([label, count, tone]) => <li className={'dashboard-fta-row fta-' + tone} key={label}>
               <span>{label}</span><strong>{count}</strong><div className="dashboard-fta-track" aria-hidden="true"><span style={{ width: (rows.length ? 100 * count / rows.length : 0) + '%' }} /></div>
             </li>)}
           </ul>
@@ -122,7 +124,7 @@ export default function DashboardPage() {
           : <PageState message="No platform activity is available." />}
       </DashboardPanel>
       <DashboardPanel title="System health" aside={<Activity size={16} aria-hidden="true" />}>
-        <ul className="foundation-health">{['Invoice processing', 'Peppol connectivity', 'FTA reporting', 'Integration services'].map((service) => <li key={service}><span>{service}</span><span>Unavailable</span></li>)}</ul>
+        <ul className="foundation-health">{health.map(service => <li key={service.id}><span>{service.name}</span><TenantPill value={service.status} /></li>)}</ul>
       </DashboardPanel>
     </div>
   </div>

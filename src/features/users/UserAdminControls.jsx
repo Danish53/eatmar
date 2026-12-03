@@ -35,7 +35,7 @@ export async function userFormData(form) {
   return data
 }
 
-export function UserDialog({ title, busy, error, close, submit, label, children, submitDisabled = false, showClose = false, hideCancel = false, className = '' }) {
+export function UserDialog({ title, busy, error, close, submit, label, children, submitDisabled = false, showClose = false, hideCancel = false, hideSubmit = false, secondaryAction, className = '' }) {
   const dialog = useRef(null)
   const titleId = useId()
   useEffect(() => {
@@ -50,7 +50,7 @@ export function UserDialog({ title, busy, error, close, submit, label, children,
     <form className="tenant-form" onSubmit={submit}>
       <fieldset className="user-admin-dialog-fields" disabled={busy}>{children}</fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="tenant-actions">{!hideCancel && <button type="button" className="tenant-secondary" onClick={close} disabled={busy}>Cancel</button>}<button type="submit" className="tenant-primary" disabled={busy || submitDisabled}>{busy ? 'Working...' : label}</button></div>
+      {(!hideCancel || !hideSubmit || secondaryAction) && <div className="tenant-actions">{!hideCancel && <button type="button" className="tenant-secondary" onClick={close} disabled={busy}>Cancel</button>}{secondaryAction}{!hideSubmit && <button type="submit" className="tenant-primary" disabled={busy || submitDisabled}>{busy ? 'Working...' : label}</button>}</div>}
     </form>
   </dialog>
 }

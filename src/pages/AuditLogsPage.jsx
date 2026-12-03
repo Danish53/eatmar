@@ -14,7 +14,8 @@ import { useUserData } from '../features/users/useUserData.js'
 import '../styles/tenantDirectory.css'
 
 const keys = ['category', 'action', 'tenant', 'range', 'from', 'to', 'result', 'q']
-const metrics = ['Total events today', 'Failed events today', 'Tenant changes this week', 'Role & user changes this week']
+const previewMetrics = ['Total events', 'Failed events', 'Tenant changes', 'Role & user changes']
+const managedMetrics = ['Total events today', 'Failed events today', 'Tenant changes this week', 'Role & user changes this week']
 
 export default function AuditLogsPage() {
   const [query, setQuery] = useSearchParams()
@@ -34,7 +35,10 @@ export default function AuditLogsPage() {
   const data = preview && !invalid ? demoAuditDirectory(demoAuditRows(tenants,previewInvoiceRows(tenants,null,null,retries)),query) : remote.data
   function change(key, value) {
     const next = new URLSearchParams(query)
-    if (key !== 'page') next.delete('page')
+    if (key !== 'page') {
+      next.delete('page')
+      next.delete('event')
+    }
     if (value) next.set(key, value)
     else next.delete(key)
     setQuery(next, { replace: key === 'q' })
@@ -64,7 +68,7 @@ export default function AuditLogsPage() {
   return <div className="tenants-view tenant-directory super-tenants">
     <PageHeader title="Audit Logs" description="Review platform activity and recorded changes." />
     {denied ? <PageState type="error" message={auditDenied} /> : <>
-      <dl className="phase-tenant-kpis four-column-kpis audit-kpis">{metrics.map((name, index) => <div className="panel" key={name}><dt>{name}</dt><dd>{data?.metrics?.[index] ?? '—'}</dd></div>)}</dl>
+      <dl className="phase-tenant-kpis four-column-kpis audit-kpis">{(preview ? previewMetrics : managedMetrics).map((name, index) => <div className="panel" key={name}><dt>{name}</dt><dd>{data?.metrics?.[index] ?? '—'}</dd></div>)}</dl>
       <section className="panel tenant-list-panel">
         <div className="tenant-filters phase-tenant-filters audit-filters">
           <AccessSearch label="Search actor, tenant, or action…" value={get('q')} change={value => change('q', value)} />
@@ -80,7 +84,7 @@ export default function AuditLogsPage() {
         {(error || failure) && <p className="form-error" role="alert">{error || failure}</p>}
         {!data && !invalid && !error && <PageState type="loading" message="Loading audit logs…" />}
         {!invalid && !error && data && <div aria-busy={Boolean(loading)}>
-          <AuditTable rows={data.rows} details />
+          <AuditTable key={get('event')} rows={data.rows} details initialEventId={get('event')} />
           <footer className="tenant-pagination"><span>{data.total} records · Page {data.page} of {data.pages}</span><div>
             <button type="button" disabled={loading || data.page <= 1} onClick={() => change('page', data.page - 1)}>Previous</button>
             <button type="button" disabled={loading || data.page >= data.pages} onClick={() => change('page', data.page + 1)}>Next</button>

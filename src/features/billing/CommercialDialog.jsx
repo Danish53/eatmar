@@ -67,7 +67,7 @@ export default function CommercialDialog({ action, row, data, entities, close, s
         {select('status','Subscription status',['Trial','Active'],'Trial')}
       </>}
     </div>}
-    {action === 'Change plan' && <p className="tenant-muted">Effective on next billing date {row.renewal}.</p>}
+    {action === 'Change plan' && <p className="tenant-muted">Plan entitlements update immediately in Test preview.</p>}
     {action==='Change plan' && plan && plan.id!==row.planId && <p className="tenant-muted">{proposedRate>currentRate?'Upgrade':proposedRate<currentRate?'Downgrade':'Plan change'} ? {money(currentRate)} to {money(proposedRate)} per month equivalent.</p>}
     {renewalAction&&<>{input('renewal','New renewal date',action==='Renew subscription'&&row?.renewal?endDate(row.renewal,row.cycle ?? plan?.cycle):'',{type:'date',required:true})}<p className="tenant-muted">Current renewal {row.renewal}</p></>}
     {['Suspend subscription','Cancel subscription','Deactivate plan'].includes(action)&&<p className="status-warning">Confirm this status change for {row.name ?? row.id}.</p>}

@@ -4,7 +4,7 @@ import { previewFixtures } from '../../app/previewMode.js'
 import { approved, currentMembership, environments, gateBlocker, gates, gateStatuses, integrationMethods, groupRecords, production, readiness, taxProfile, verificationStatuses } from './readinessModel.js'
 import { useSyncExternalStore } from 'react'
 import { appointmentBlocker, emaraTaxSource, setupPending, invitationStatus, requiredDocuments, reviewable, submissionProblem } from './onboardingApplicationModel.js'
-import { sampleTenants } from './tenantPreviewData.js'
+import { juniperGroupMemberAdded, previewGrant, sampleTenants } from './tenantPreviewData.js'
 import { eligibleParents, previewTargets, tenantDraftProblem, tenantTypes } from './tenantDirectoryModel.js'
 
 export const tenantBase = '/super-admin/tenants'
@@ -32,7 +32,17 @@ export function readLocalTenantState() {
       const sample = sampleTenants.find(row => row.id === tenant.id)
       if (!sample) return tenant
       const identity = sample.tin && tenant.trn === sample.trn ? { tin:tenant.tin || sample.tin, participantId:tenant.participantId || sample.participantId } : {}
-      return { ...tenant, ...identity, audit: (tenant.audit ?? []).map(event => event.id === sample.audit[0].id && event.after == null ? { ...event, before: null, after: sample.audit[0].after } : event) }
+      return { ...sample, ...tenant, ...identity,
+        grant: tenant.grant ?? (tenant.status === 'Active' ? previewGrant(tenant.id, tenant.joinedAt ?? sample.joinedAt) : undefined),
+        mandates: tenant.mandates ?? sample.mandates, smp: tenant.smp ?? sample.smp,
+        taxVerification: tenant.taxVerification === 'Verified (sample)' ? 'Verified' : tenant.taxVerification ?? sample.taxVerification,
+        profile: { ...sample.profile, ...tenant.profile },
+        branches: tenant.branches?.map(branch => ['Main Branch', 'Abu Dhabi Branch'].includes(branch.name) ? sample.branches.find(row => row.id === branch.id) ?? branch : branch) ?? sample.branches,
+        audit: [
+          ...(tenant.audit ?? []).filter(event => event.id !== juniperGroupMemberAdded.id)
+            .map(event => event.id === sample.audit[0].id && event.after == null ? { ...event, before: null, after: sample.audit[0].after } : event),
+          ...sample.audit.filter(event => event.id === juniperGroupMemberAdded.id),
+        ] }
     })
     return previewFixtures ? [...migrated, ...sampleTenants.filter((sample) => !data.some(({ id }) => id === sample.id))] : data.filter(({ sample }) => !sample)
   } catch {
@@ -85,6 +95,7 @@ function audit(tenant, action, before, after, reason, actor = 'Local Super Admin
 
 export function inviteLocalTenant({ businessName, businessEmail, expectedTin, contactName, type = tenantTypes[0], message }) {
   if (!businessName || !businessEmail) throw new Error('Enter the business name and email.')
+  if (expectedTin && !/^\d{10}$/.test(expectedTin)) throw new Error('Expected TIN must contain 10 digits.')
   if (!tenantTypes.includes(type)) throw new Error('Select a tenant type.')
   const matches = tenants.filter((row) => !row.sample && [row.email, row.contactEmail, row.onboarding?.email].some((value) => value?.toLowerCase() === businessEmail.toLowerCase()))
   if (matches.length > 1) throw new Error('This email matches multiple tenant records.')
@@ -106,9 +117,9 @@ export function changeLocalTenant(id, action, values) {
   if (tenant.grant?.status === 'Revoked') throw new Error('This tenant is disconnected.')
   if (tenant.invitation && ['resend', 'revoke-invite'].includes(action)) return manageOnboardingInvitation(tenant.invitation.id, action === 'resend' ? 'Resend' : 'Revoke', values?.reason)
   const changes = {}
-  if (['revoke-invite', 'status', 'grant', 'remove-user', 'delete-location', 'delete-branch', 'delete-invite', 'edit-user'].includes(action) && !values?.reason?.trim()) throw new Error('Enter a reason.')
+  if (['revoke-invite', 'status', 'approve', 'grant', 'remove-user', 'delete-location', 'delete-branch', 'delete-invite', 'edit-user'].includes(action) && !values?.reason?.trim()) throw new Error('Enter a reason.')
   if (action === 'delete-invite') {
-    if (tenant.status !== 'Invited' || tenant.grant || tenant.grantStatus || tenant.legalEntityId || tenant.invoiceRecords?.length) throw new Error('Only an invited prospect without a grant can be removed.')
+    if (tenant.status !== 'Invited' || tenant.grant || tenant.grantStatus || tenant.legalEntityId || tenant.tin || tenant.trn || tenant.participantId || tenant.invoiceRecords?.length || tenant.invoices || tenant.invoicesThisMonth || tenant.quotaUsed) throw new Error('Only an invited prospect without a grant can be removed.')
     const key = 'asp-preview-removed-invites'
     const events = JSON.parse(localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? '[]')
     localStorage.setItem(key, JSON.stringify([{ ...audit(tenant, 'Invitation removed', tenant.status, 'Removed', values.reason)[0], tenantId: id, target: tenant.name }, ...events]))
@@ -184,14 +195,19 @@ export function changeLocalTenant(id, action, values) {
     changes.inviteExpiresAt = new Date(Date.now() + inviteLifetime()).toISOString()
     changes.audit = audit(tenant, 'Invitation resend recorded', tenant.status, tenant.status)
   } else if (action === 'status' || action === 'approve') {
-    if (tenant.onboarding && (action === 'approve' || values.status === 'Active') && tenant.status !== 'Suspended') throw new Error('Tenant activation requires the go-live readiness workflow.')
     if (values.status === 'Active' && tenant.status === 'Suspended' && tenant.phase4?.decision && readiness(tenant,groupRecords(tenants)).remaining.length) throw new Error('Reverify the affected go-live gates before reactivation.')
     if (action === 'status' && !previewTargets(tenant).includes(values.status)) throw new Error('Select an available status.')
-    if (action === 'approve' && tenant.status !== 'Pending Approval') throw new Error('This tenant is not pending approval.')
+    if (action === 'approve' && !['Pending Approval', 'In Onboarding'].includes(tenant.status)) throw new Error('This tenant is not pending approval.')
     const next = action === 'approve' ? 'Active' : values.status
-    if (next === 'Active' && !['Suspended', 'Pending Approval'].includes(tenant.status)) throw new Error('Complete onboarding approval before activating this tenant.')
     changes.status = next
-    if (next === 'Active') changes.stage = 'Complete'
+    if (next === 'Active') {
+      changes.stage = 'Complete'
+      if (!tenant.grant) {
+        if (!tenant.sample) throw new Error('Waiting for the EmaraTax appointment and grant.')
+        changes.grant = previewGrant(tenant.id, new Date().toISOString())
+      }
+      if (tenant.grant && tenant.grant.status !== 'Active') throw new Error('An active grant is required to approve this tenant.')
+    }
     changes.audit = audit(tenant, action === 'approve' ? 'Activation approved' : 'Status changed', tenant.status, changes.status, values.reason, values.actor)
   } else if (action === 'grant') {
     if (tenant.grant?.status !== 'Active') throw new Error('This grant is not active.')

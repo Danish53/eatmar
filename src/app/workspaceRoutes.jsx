@@ -6,6 +6,8 @@ import { readCommercial } from '../features/billing/commercialPreview.js'
 import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
 import { billingModules, billingUrl, legacyBilling } from '../features/billing/commercialModel.js'
 import { peppolModules } from '../features/peppol/operationsModel.js'
+import SupportTicketsPage from '../pages/SupportTicketsPage.jsx'
+import MonitoringPage from '../pages/MonitoringPage.jsx'
 import FoundationPage from '../pages/FoundationPage.jsx'
 
 const OnboardingManagementPage = lazy(() => import('../pages/OnboardingManagementPage.jsx'))
@@ -80,6 +82,8 @@ export const workspaceRoutes = [
   ["/operations/fta-reporting", <FtaReportingPage />],
   ["/operations/integrations", <IntegrationsPage />],
   ["/operations/integrations/:connectorId", <IntegrationsPage />],
+  ["/operations/monitoring", <MonitoringPage />],
+  ["/operations/support-tickets", <SupportTicketsPage />],
   ["/operations/settings", <SettingsPage />],
   ["/operations/audit-logs", <AuditLogsPage />],
   ["/operations/roles", <RolesPage />],
