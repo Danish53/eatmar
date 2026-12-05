@@ -1,4 +1,4 @@
-﻿{
+{
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "buildCommand": "npm run build:static",
@@ -7,6 +7,6 @@
     "api/invoice-demo-validation.js": { "includeFiles": "{server/pint-ae-1.0.5/**,src/features/invoices/demo-ar-001.xml}" }
   },
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/:path((?!api/).*)", "destination": "/index.html" }
   ]
 }
