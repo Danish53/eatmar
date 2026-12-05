@@ -17,7 +17,7 @@ export function invoiceDetailsPath(row, tab) {
 
 export function normalizeInvoice(row, direction, tenant) {
   const supplier = row.supplier ?? row.seller ?? {}
-  const tenantSupplier = row.demo && direction==='AR' && tenant ? { trn:tenant.trn, tin:tenant.tin, participantId:tenant.participantId, taxRegistered:tenant.vatRegistered, address:tenant.profile?.address, phone:tenant.profile?.phone, email:tenant.profile?.email ?? tenant.email } : {}
+  const tenantIdentity = row.demo && tenant ? { trn:tenant.trn, tin:tenant.tin, participantId:tenant.participantId, taxRegistered:tenant.vatRegistered, address:tenant.profile?.address, phone:tenant.profile?.phone, email:tenant.profile?.email ?? tenant.email } : {}
   const buyer = row.buyer ?? {}
   const legalEntityId = row.legalEntityId ?? row.legalEntity?.id
   const routing = row.routingStatus ?? row.routing?.status
@@ -28,9 +28,10 @@ export function normalizeInvoice(row, direction, tenant) {
     parentId: row.parentId ?? tenant?.parentId, entityType: row.entityType ?? row.legalEntity?.type ?? tenant?.type,
     legalEntityId: unresolved ? undefined : legalEntityId, legalEntity: unresolved ? undefined : row.legalEntityName ?? row.legalEntity?.name ?? (legalEntityId && tenant?.legalEntityId === legalEntityId ? tenant.legalName ?? tenant.name : undefined),
     parentName: row.parentName ?? row.parentCompanyName, branch: unresolved ? undefined : row.branchName ?? row.branch ?? tenant?.branches?.find(branch=>branch.id===row.branchId)?.name, branchId: unresolved ? undefined : row.branchId,
-    supplier: { ...supplier, ...tenantSupplier, name: row.supplierName ?? row.sellerName ?? supplier.name },
-    buyer: { ...buyer, name: row.buyerName ?? buyer.name },
-    transport: row.transport && { ...row.transport, sender: tenantSupplier.participantId ?? row.transport.sender },
+    supplier: { ...supplier, ...(direction === 'AR' ? tenantIdentity : {}), name: row.supplierName ?? row.sellerName ?? supplier.name },
+    buyer: { ...buyer, ...(direction === 'AP' ? tenantIdentity : {}), name: row.buyerName ?? buyer.name },
+    transport: row.transport && { ...row.transport, sender: direction === 'AR' ? tenantIdentity.participantId ?? row.transport.sender : row.transport.sender,
+      receiver: direction === 'AP' ? tenantIdentity.participantId ?? row.transport.receiver : row.transport.receiver },
     source: sourceLabel(row.source), originalSource: row.source,
     issued: row.issuedAt ?? row.issued ?? row.issueDate, due: row.dueDate ?? row.dueAt,
     invoiceType: row.invoiceType ?? row.documentType ?? row.document,

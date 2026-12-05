@@ -1,131 +1,212 @@
-﻿import { previewFixtures } from '../app/previewMode.js'
-import { Activity, Building2, Cable, CircleAlert, ClipboardList, FileDown, FileUp, Landmark, ShieldCheck } from 'lucide-react'
+﻿import { ArrowRight, CircleAlert, Clock3, Inbox } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
-import TenantPill from '../features/tenants/TenantPill.jsx'
-import { PageHeader, PageState } from '../components/FoundationUI.jsx'
-import { sectionPath } from '../app/navigation.js'
+import { PageHeader } from '../components/FoundationUI.jsx'
+import { canOpen, navigationItems, sectionPath } from '../app/navigation.js'
 import { billingMonth } from '../features/billing/commercialFixtures.js'
+import { billingUrl, money, monthlyRate, record } from '../features/billing/commercialModel.js'
 import { readCommercial } from '../features/billing/commercialPreview.js'
-import { ftaIncomplete, invoiceOutcome, invoiceStatusCounts } from '../features/invoices/invoiceMonitoring.js'
+import { chartMonths, displayNumber, invoiceSeries, reportingSeries, SubscriptionChart, tenantSeries, TrendChart } from '../features/dashboard/OverviewCharts.jsx'
+import { invoiceDetailsPath, invoiceId, invoiceOutcome } from '../features/invoices/invoiceMonitoring.js'
 import { previewInvoiceRows, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
-import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
-import { useLocalTenants } from '../features/tenants/localTenantState.js'
-import { useMonitoring } from '../features/monitoring.js'
-import '../styles/dashboard.css'
+import { invoicePipeline } from '../features/monitoring.js'
+import { readSupportPreview, ticketSla } from '../features/supportTickets.js'
+import { tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
+import { formatTenantDate } from '../features/tenants/model.js'
+import { companyName, companyType } from '../features/tenants/tenantDirectoryModel.js'
+import { isTenantPreview, tenantDisplayStatus } from '../features/tenants/tenantFlowData.js'
+import TenantPill from '../features/tenants/TenantPill.jsx'
+import { readManagedAccount } from '../features/users/api.js'
+import { usePlatformPolicy } from '../features/users/platformPolicy.js'
 import '../styles/tenantDirectory.css'
+import '../styles/overviewDashboard.css'
 
-const formatDate = new Intl.DateTimeFormat('en-AE', { dateStyle: 'medium', timeZone: 'Asia/Dubai' })
-const displayDate = (date) => formatDate.format(new Date(date))
-const sourceLabels = { Portal: 'ASP Portal', ERP: 'ERP Integration', API: 'API Integration', Peppol: 'Peppol Network' }
-const recentColumns = [
-  { id: 'number', label: 'Invoice number' },
-  { id: 'tenant', label: 'Tenant' },
-  { id: 'type', label: 'Invoice type', render: ({ direction, invoiceType }) => [direction, invoiceType].filter(Boolean).join(' · ') },
-  { id: 'source', label: 'Source', render: ({ source }) => sourceLabels[source] ?? source },
-  { id: 'state', label: 'Delivery / receipt', render: ({ exchange }) => <TenantPill value={exchange} /> },
-  { id: 'fta', label: 'FTA reporting', render: (invoice) => <><TenantPill value={invoice.reporting} />{ftaIncomplete(invoice) && <small className="foundation-incomplete">Incomplete</small>}</> },
-  { id: 'issued', label: 'Date', render: ({ issued }) => <time dateTime={issued}>{displayDate(issued)}</time> },
+const periods = { 6: 'Last 6 Months', 12: 'Last 12 Months', year: 'This Year' }
+const openTicket = row => !['Resolved', 'Closed'].includes(row.status)
+const activityFilters = [
+  ['All', () => true], ['Pending', row => row.exchange === 'Pending'],
+  ['FTA Reports', row => ['Reported', 'Confirmed'].includes(row.reporting)],
+  ['Errors', row => invoiceOutcome(row) === 'Failed / rejected'],
 ]
+const tenantPath = id => tenantBase + '/' + encodeURIComponent(id)
+const tenantStatusPath = status => tenantBase + '?' + new URLSearchParams({ status })
+const supportPath = sectionPath('support-tickets')
+const date = value => Number.isFinite(Date.parse(value)) ? formatTenantDate(value) : '—'
+const monthKey = value => String(value ?? '').slice(0, 7)
+const joined = row => row.joinedAt ?? row.joined
+const issued = row => row.issuedAt ?? row.issued
+const newest = (rows, value, limit) => [...rows].sort((a, b) => String(value(b) ?? '').localeCompare(String(value(a) ?? ''))).slice(0, limit)
+const ticketPath = id => supportPath + '?' + new URLSearchParams({ ticket: id })
 
-function DashboardPanel({ title, aside, children }) {
-  return <section className="panel dashboard-panel">
-    <header className="panel-heading"><h2>{title}</h2>{aside}</header>
+function DashboardPanel({ title, aside, chart = false, className = '', children }) {
+  return <section className={'panel dashboard-panel' + (chart ? ' overview-chart-card' : '') + (className ? ' ' + className : '')}>
+    <header className="overview-panel-heading"><h2>{title}</h2>{aside}</header>
     {children}
   </section>
 }
 
+function Counts({ values }) {
+  return <dl className="overview-counts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{displayNumber(value)}</dd></div>)}</dl>
+}
+
+function Table({ label, rows, columns, rowKey }) {
+  return <DataTable className="tenant-table" label={label} rows={rows} columns={columns} rowKey={rowKey} emptyMessage="No records yet" />
+}
+
+function LinkOrText({ to, children, className }) {
+  return to ? <Link to={to} className={className}>{children}</Link> : children
+}
+
 export default function DashboardPage() {
-  const preview = previewFixtures && isTenantPreview()
-  const { health } = useMonitoring(isTenantPreview())
-  const localTenants = useLocalTenants()
+  const [period, setPeriod] = useState('6')
+  const [activityFilter, setActivityFilter] = useState('All')
+  const preview = isTenantPreview()
+  const account = readManagedAccount()
+  const allowed = id => canOpen(navigationItems.find(item => item.id === id), account)
+  const local = useLocalTenants()
   const retries = useReportingRetries()
-  const rows = preview ? previewInvoiceRows(localTenants, null, null, retries) : []
-  const tenants = {
-    total:localTenants.length, active:localTenants.filter(row=>row.status==='Active').length,
-    pending:localTenants.filter(row=>['In Onboarding','Pending Approval'].includes(row.status)).length,
-    suspended:localTenants.filter(row=>row.status==='Suspended').length,
-    parents:localTenants.filter(row=>row.type==='Parent Company').length, subsidiaries:localTenants.filter(row=>row.type==='Subsidiary').length,
+  const policy = usePlatformPolicy()
+  const tenants = preview && allowed('tenants') ? local : []
+  const rows = preview ? previewInvoiceRows(local, null, null, retries).filter(row => allowed(row.direction === 'AP' ? 'ap-invoices' : 'ar-invoices')) : []
+  const fta = allowed('fta-reporting') ? rows : []
+  const monthly = rows.filter(row => monthKey(issued(row)) === billingMonth)
+  const commercial = preview && allowed('billing') ? readCommercial() : null
+  const activeSubs = commercial?.subscriptions.filter(row => row.status === 'Active') ?? []
+  const revenue = commercial && activeSubs.reduce((sum, row) => sum + monthlyRate(row, record(commercial.plans, row.planId)), 0)
+  const overdue = commercial?.invoices.filter(row => row.status === 'Overdue') ?? []
+  const outstanding = commercial && overdue.reduce((sum, row) => sum + row.amount, 0)
+  const planNames = new Map([['Starter', 'var(--primary)'], ['Group', 'var(--accent)']])
+  const countsByPlan = new Map()
+  for (const row of activeSubs) {
+    const name = record(commercial.plans, row.planId)?.name ?? 'Plan unavailable'
+    countsByPlan.set(name, (countsByPlan.get(name) ?? 0) + 1)
+    if (!planNames.has(name)) planNames.set(name, 'var(--muted)')
   }
-  const ar = rows.filter(row=>row.direction==='AR').length
-  const ap = rows.length-ar
-  const outcomes = invoiceStatusCounts(rows)
-  const failed = rows.filter(row=>invoiceOutcome(row)==='Failed / rejected').length
-  const usage = preview ? readCommercial().usage.filter(row=>row.month===billingMonth).reduce((sum,row)=>sum+row.ar+row.ap,0) : null
-  const activity = localTenants.flatMap(tenant=>(tenant.audit ?? []).map(event=>({...event, tenant:tenant.name})))
-    .sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,4)
-  const months = Array.from({ length:6 }, (_, index) => {
-    const [year,month] = billingMonth.split('-').map(Number)
-    const time = new Date(Date.UTC(year,month-6+index,1))
-    const key = time.toISOString().slice(0,7)
-    return {key,label:new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'}).format(time),
-      amount:rows.filter(row=>row.issued?.startsWith(key)).length}
-  })
-  const chartMax = Math.max(1,...months.map(row=>row.amount))
-  const pendingFta = rows.filter(row => ['Not reported', 'Reporting', 'Reported'].includes(row.reporting)).length
-  const incomplete = rows.filter(ftaIncomplete).length
-  const recent = [...rows].sort((a, b) => String(b.issued ?? '').localeCompare(String(a.issued ?? ''))).slice(0, 6)
-  const cards = [
-    ['Total Tenants', tenants.total, Building2, 'tenants'],
-    ['Active Tenants', tenants.active, ShieldCheck, 'tenants'],
-    ['Pending Onboarding', tenants.pending, ClipboardList, 'tenants'],
-    ['Total AR Invoices', preview ? ar : null, FileUp, 'ar-invoices'],
-    ['Total AP Invoices', preview ? ap : null, FileDown, 'ap-invoices'],
-    ['Failed / Rejected Invoices', preview ? failed : null, CircleAlert, 'ar-invoices'],
-    ['Pending FTA Reporting', preview ? pendingFta : null, Landmark, 'fta-reporting'],
-    ['Usage volume this month (sent + received)', usage, Cable, 'billing-usage'],
+  const plans = [...planNames].map(([name, color]) => ({ key: name, name, color, count: countsByPlan.get(name) ?? 0 }))
+  const tickets = preview && allowed('support-tickets') ? readSupportPreview().rows : []
+  const queue = tickets.filter(openTicket)
+  const now = Date.now()
+  const breached = queue.filter(row => ticketSla(row, policy.invoicing.highPriorityHours, now).overdue).length
+  const supportCounts = [
+    ['Open', queue.filter(row => ['New', 'Open'].includes(row.status)).length, Inbox],
+    ['In progress', queue.filter(row => row.status === 'In Progress').length, Clock3],
+    ['SLA breached', breached, CircleAlert],
   ]
-  const today = new Date()
+  const active = tenants.filter(row => tenantDisplayStatus(row) === 'Active').length
+  const pending = tenants.filter(row => ['Invited', 'In Onboarding', 'Pending Approval'].includes(tenantDisplayStatus(row))).length
+  const joins = tenants.filter(row => monthKey(joined(row)) === billingMonth).length
+  const isTenantAvailable = preview && allowed('tenants')
+  const canSeeInvoices = allowed('ar-invoices') || allowed('ap-invoices')
+  const invoicePath = allowed('ar-invoices') ? sectionPath('ar-invoices') : allowed('ap-invoices') ? sectionPath('ap-invoices') : undefined
+  const currentMonths = chartMonths(billingMonth, period)
+  const invoiceMonths = currentMonths.map(month => {
+    const matches = rows.filter(row => monthKey(issued(row)) === month.key)
+    return { ...month, AR: matches.filter(row => row.direction === 'AR').length, AP: matches.filter(row => row.direction === 'AP').length }
+  })
+  const ftaMonths = currentMonths.map(month => {
+    const matches = fta.filter(row => monthKey(issued(row)) === month.key)
+    return { ...month, ...Object.fromEntries(reportingSeries.map(({ key }) => [key, matches.filter(row => row.reporting === key).length])) }
+  })
+  const tenantMonths = chartMonths(billingMonth, '6').map(month => ({
+    ...month, total: tenants.filter(row => monthKey(joined(row)) && monthKey(joined(row)) <= month.key).length,
+  }))
+  const pipeline = invoicePipeline(fta)
+  const stuck = Math.max(0, pipeline[1][1].length - pipeline[2][1].length, pipeline[2][1].length - pipeline[3][1].length)
+  const recent = newest(rows, issued, 6)
+  const activity = activityFilters.map(([label, match]) => [label, recent.filter(match)])
+  const stats = [
+    ['Total tenants', displayNumber(isTenantAvailable ? tenants.length : null), joins ? '+' + displayNumber(joins) + ' this month' : null, allowed('tenants') && tenantBase],
+    ['Active tenants', displayNumber(isTenantAvailable ? active : null), null, allowed('tenants') && tenantStatusPath('Active')],
+    ['Monthly invoices (sent + received)', displayNumber(preview && canSeeInvoices ? monthly.length : null), null, invoicePath],
+    ['Monthly revenue', revenue == null ? '—' : money(revenue), null, allowed('billing') && billingUrl('billing')],
+  ]
+  const selector = label => <select className="overview-period" aria-label={label + ' period'} value={period} onChange={event => setPeriod(event.target.value)}>
+    {Object.entries(periods).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+  </select>
+  const linkedTenant = (id, name) => <LinkOrText to={id && allowed('tenants') ? tenantPath(id) : null}>{name ?? '—'}</LinkOrText>
 
-  return <div className="dashboard phase-dashboard tenants-view tenant-directory super-tenants">
-    <PageHeader title="Platform Overview" description="Monitor your e-invoicing platform operations."
-      actions={<time className="dashboard-updated" dateTime={today.toISOString()}>{displayDate(today)}</time>} />
+  return <div className="overview-dashboard tenants-view tenant-directory super-tenants">
+    <PageHeader title="Overview" description="At a glance across your tenants, invoices, billing, and platform health." />
 
-    <dl className="phase-tenant-kpis four-column-kpis" aria-label="Key figures">
-      {cards.map(([label, value, Icon, id]) => <div className="panel" key={label}>
-        <dt><Icon size={14} aria-hidden="true" /><Link to={sectionPath(id)}>{label}</Link></dt>
-        <dd>{typeof value === 'number' ? value.toLocaleString('en-AE') : '—'}{value == null && <> <small>Unavailable</small></>}</dd>
+    <div className="overview-summary" aria-label="Key figures">
+      {stats.map(([label, value, trend, path]) => <div className="panel overview-summary-card" key={label}>
+        <LinkOrText to={path} className="overview-summary-link">
+          <span>{label}</span><strong>{value}</strong><small className={trend ? 'overview-positive' : ''}>{trend ?? '—'}</small>
+        </LinkOrText>
       </div>)}
-    </dl>
+    </div>
 
-    <div className="dashboard-analytics">
-      <DashboardPanel title="Invoice Status Overview">
-        {preview ? <>
-          <div className="foundation-overview-links"><strong>{rows.length} invoices</strong><Link to={sectionPath('ar-invoices')}>AR invoices <strong>{ar}</strong></Link><Link to={sectionPath('ap-invoices')}>AP invoices <strong>{ap}</strong></Link></div>
-          <ul className="dashboard-fta-list">
-            {outcomes.map(([label,count])=>[label,count,['Delivered','FTA Confirmed'].includes(label)?'reported':['FTA Rejected','Peppol failed'].includes(label)?'failed':'pending']).map(([label, count, tone]) => <li className={'dashboard-fta-row fta-' + tone} key={label}>
-              <span>{label}</span><strong>{count}</strong><div className="dashboard-fta-track" aria-hidden="true"><span style={{ width: (rows.length ? 100 * count / rows.length : 0) + '%' }} /></div>
-            </li>)}
-          </ul>
-          {incomplete > 0 && <p className="dashboard-incomplete dashboard-fta-note"><CircleAlert size={14} aria-hidden="true" /><span><strong>{incomplete} delivered invoices</strong> are incomplete until FTA confirms reporting.</span></p>}
-        </> : <PageState message="Invoice overview is unavailable." />}
+    <div className="overview-pair">
+      <DashboardPanel chart title={'Invoice Volume — ' + periods[period]} aside={selector('Invoice volume')}>
+        <TrendChart title="Invoice volume" months={invoiceMonths} series={invoiceSeries} type="bar" />
+        <p className="tenant-muted">{preview && canSeeInvoices ? 'Total this month: ' + displayNumber(monthly.length) + ' invoices (sent + received)' : 'Invoice data is unavailable.'}</p>
       </DashboardPanel>
-
-      <DashboardPanel title="Tenant overview" aside={<Link to={sectionPath('tenants')}>View tenants</Link>}>
-        {preview ? <dl className="foundation-tenant-summary">
-          {[['Total tenants', 'total'], ['Active', 'active'], ['Pending onboarding', 'pending'], ['Suspended', 'suspended'], ['Parent companies', 'parents'], ['Subsidiaries', 'subsidiaries']].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{tenants[key]}</dd></div>)}
-        </dl> : <PageState message="Tenant overview is unavailable." />}
+      <DashboardPanel chart title={'FTA Reporting — ' + periods[period]} aside={selector('FTA reporting')}>
+        <TrendChart title="FTA reporting" months={ftaMonths} series={reportingSeries} type="line" />
+        {stuck > 0 && <p className="overview-error">{displayNumber(stuck)} {stuck === 1 ? 'invoice stuck' : 'invoices stuck'} before FTA reporting</p>}
       </DashboardPanel>
     </div>
 
-    <DashboardPanel title="Invoice volume — Last 6 months" aside={preview ? <small className="tenant-muted">{rows.length} e-invoices</small> : null}>
-      {preview ? <div className="dashboard-volume-chart" aria-label={rows.length + ' e-invoices'}>{months.map(({key,label,amount})=><div className="dashboard-volume-month" key={key}>
-        <strong>{amount}</strong><div className="dashboard-volume-track"><span style={{height:(amount/chartMax)*100+'%'}} /></div><span>{label}</span>
-      </div>)}</div> : <PageState message="Invoice volume is unavailable." />}
-    </DashboardPanel>
-
-    <DashboardPanel title="Recent invoice activity">
-      <DataTable className="tenant-table" columns={recentColumns} rows={recent} label="Recent invoice activity" emptyMessage="No invoice activity is available." />
-    </DashboardPanel>
-
-    <div className="dashboard-operations">
-      <DashboardPanel title="Recent platform activity">
-        {preview ? <ul className="dashboard-activity-list">{activity.map(({ id, at, action, tenant }) => <li key={id}><span className="dashboard-activity-dot" aria-hidden="true" /><div><strong>{action}</strong><small>{tenant}</small></div><time dateTime={at}>{displayDate(at ? new Date(at) : today)}</time></li>)}</ul>
-          : <PageState message="No platform activity is available." />}
+    <div className="overview-pair">
+      <DashboardPanel title="Tenant Growth">
+        <TrendChart title="Tenant growth" months={tenantMonths} series={tenantSeries} type="area" compact legend={false} />
+        <Counts values={[['Total', isTenantAvailable ? tenants.length : null], ['Active', isTenantAvailable ? active : null], ['Pending', isTenantAvailable ? pending : null]]} />
+        <h3>Tenant Snapshot</h3>
+        <Table label="Tenant snapshot" rows={newest(tenants, joined, 6)} columns={[
+          { id: 'name', label: 'Tenant', render: row => linkedTenant(row.id, companyName(row)) },
+          { id: 'type', label: 'Type', render: companyType },
+          { id: 'status', label: 'Status', render: row => <TenantPill value={tenantDisplayStatus(row)} /> },
+          { id: 'joined', label: 'Joined', render: row => date(joined(row)) },
+        ]} />
+        {allowed('tenants') && <Link className="overview-footer-link" to={tenantBase}>View all tenants</Link>}
       </DashboardPanel>
-      <DashboardPanel title="System health" aside={<Activity size={16} aria-hidden="true" />}>
-        <ul className="foundation-health">{health.map(service => <li key={service.id}><span>{service.name}</span><TenantPill value={service.status} /></li>)}</ul>
+      <DashboardPanel title="Billing & Revenue">
+        <SubscriptionChart plans={plans} total={commercial ? activeSubs.length : null} />
+        <h3>Subscriptions</h3>
+        <Table label="Subscriptions by plan" rows={commercial ? plans : []} rowKey={plan => plan.key} columns={[
+          { id: 'name', label: 'Plan' }, { id: 'count', label: 'Count' },
+          { id: 'share', label: 'Share', render: plan => {
+            const percentage = activeSubs.length ? Math.round(plan.count / activeSubs.length * 100) : 0
+            return <div className="overview-plan-share"><progress aria-label={plan.name + ' subscription share'} max={100} value={percentage} style={{ '--plan-color': plan.color }} /><span>{percentage}%</span></div>
+          } },
+        ]} />
+        <dl className="overview-facts">{[['Total revenue this month (MRR)', revenue], ['Outstanding', outstanding], ['Overdue', outstanding]].map(([label, amount]) =>
+          <div key={label}><dt>{label}</dt><dd>{amount == null ? '—' : money(amount)}</dd></div>)}</dl>
+        {allowed('billing') && <Link className="overview-footer-link" to={billingUrl('billing')}>View billing</Link>}
       </DashboardPanel>
     </div>
+
+    <DashboardPanel title="Invoice Activity">
+      <div className="company-view-switch overview-activity-tabs" role="group" aria-label="Invoice activity filter">{activity.map(([label, matching]) =>
+        <button type="button" key={label} aria-pressed={activityFilter === label} onClick={() => setActivityFilter(label)}>{label} <span>{matching.length}</span></button>)}</div>
+      <Table label="Recent invoice activity" rows={activity.find(([label]) => label === activityFilter)[1]} rowKey={row => row.tenantId + ':' + row.direction + ':' + invoiceId(row)} columns={[
+        { id: 'number', label: 'Invoice ID', render: row => <Link to={invoiceDetailsPath(row)} state={{ listUrl: '/dashboard' }}>{row.number ?? invoiceId(row)}</Link> },
+        { id: 'tenant', label: 'Tenant', render: row => linkedTenant(row.tenantId, row.tenant) },
+        { id: 'gross', label: 'Total', render: row => row.gross == null ? '—' : money(row.gross, row.currency) },
+        { id: 'exchange', label: 'Status', render: row => <TenantPill value={row.exchange} /> },
+        { id: 'reporting', label: 'FTA', render: row => allowed('fta-reporting') ? <TenantPill value={row.reporting} /> : '—' },
+        { id: 'issued', label: 'Date', render: row => date(issued(row)) },
+      ]} />
+      {invoicePath && <Link className="overview-footer-link" to={invoicePath}>View all invoices</Link>}
+    </DashboardPanel>
+
+    <DashboardPanel title="Support SLA" className="overview-support" aside={allowed('support-tickets') &&
+      <Link className="tenant-secondary" to={supportPath}>Review open tickets <ArrowRight size={14} aria-hidden="true" /></Link>}>
+      <dl className="overview-support-counts">{supportCounts.map(([label, value, Icon]) => <div key={label}
+        className={label === 'SLA breached' && value > 0 ? 'overview-support-alert' : undefined}>
+        <Icon size={17} aria-hidden="true" /><dt>{label}</dt><dd>{displayNumber(preview && allowed('support-tickets') ? value : null)}</dd>
+      </div>)}</dl>
+      <div className="overview-support-queue">
+        <h3>Open Ticket Queue</h3>
+      <Table label="Open ticket queue" rows={newest(queue, row => row.createdAt, 3)} columns={[
+        { id: 'id', label: 'Ticket', render: row => <Link to={ticketPath(row.id)}>{row.id}</Link> },
+        { id: 'tenant', label: 'Tenant', render: row => row.tenantName ?? local.find(tenant => tenant.id === row.tenantId)?.name ?? '—' },
+        { id: 'priority', label: 'Priority', render: row => <TenantPill value={row.priority} /> },
+        { id: 'status', label: 'Status', render: row => <TenantPill value={row.status} /> },
+        { id: 'createdAt', label: 'Created', render: row => date(row.createdAt) },
+      ]} />
+      </div>
+    </DashboardPanel>
   </div>
 }

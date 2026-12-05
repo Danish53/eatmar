@@ -36,6 +36,16 @@ function previewCsv(rows) {
   return [columns.map(([label]) => label), ...rows.map(row => columns.map(([, value]) => value(row)))].map(row => row.map(csvCell).join(',')).join('\r\n')
 }
 
+function reportingHistory(row) {
+  const rows = (row.reportingHistory ?? row.events ?? []).filter(event => row.reportingHistory || event.name?.startsWith('FTA'))
+    .map((event, index) => ({ ...event, id: event.id ?? 'reporting-' + index }))
+  const evidence = tddEvidence(row)
+  if (row.reporting === 'Confirmed' && evidence.confirmedAt && !rows.some(event => event.result === 'Confirmed')) {
+    rows.push({ id: 'confirmed', at: evidence.confirmedAt, name: 'FTA confirmation', result: 'Confirmed' })
+  }
+  return rows
+}
+
 function ReportingDrawer({ row, preview, mayRetry, refresh, close }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -53,6 +63,9 @@ function ReportingDrawer({ row, preview, mayRetry, refresh, close }) {
     close={close} submit={event => { event.preventDefault(); close() }} error={error}>
     <FtaFacts items={[[ 'Tenant', row.tenant ], ['Buyer', row.buyer?.name], ['Date', datePart(row.issued)], ['Amount (AED)', ftaAmount(row)]]} />
     <FtaReportingDetails row={row} />
+    <h3>Reporting History</h3>
+    <DataTable className="tenant-table" label="Reporting History" emptyMessage="No records yet" rows={reportingHistory(row)}
+      columns={[{ id: 'at', label: 'Time', render: event => auditTime(event.at) }, { id: 'name', label: 'Event' }, { id: 'result', label: 'Result' }]} />
     {canRetry && <button type="button" className="tenant-primary" disabled={busy} onClick={retry}>{busy ? 'Requesting retry…' : 'Retry reporting'}</button>}
     {notice && <p className="company-success" role="status">{notice}</p>}
   </UserDialog>

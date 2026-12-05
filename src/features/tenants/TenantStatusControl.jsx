@@ -1,6 +1,6 @@
 ﻿import { useId, useState } from 'react'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import { Ellipsis, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { companyName } from './tenantDirectoryModel.js'
 import { tenantAction, tenantDisplayStatus, tenantIdOf } from './tenantFlowData.js'
 import TenantPill from './TenantPill.jsx'
@@ -11,31 +11,6 @@ function positionTenantMenu(event, id, count) {
   const height = Math.min(10 + count * 32, Math.max(0, innerHeight - 16))
   menu.style.setProperty('--menu-top', Math.max(4, trigger.bottom + height + 8 > innerHeight ? trigger.top - height - 4 : trigger.bottom + 4) + 'px')
   menu.style.setProperty('--menu-right', Math.max(6, innerWidth - trigger.right) + 'px')
-}
-
-export function TenantInviteActions({ name, resend, revoke, remove }) {
-  const id = useId()
-  const actions = [
-    ['Resend Invite', resend],
-    ['Revoke Invite', revoke],
-    ['Delete Invite', remove],
-  ].filter(([, action]) => action)
-
-  if (!actions.length) return null
-
-  return <div className="tenant-invite-actions">
-    <button type="button" className="tenant-row-menu-button" aria-label={'Invitation actions for ' + name}
-      popoverTarget={id} onClick={(event) => positionTenantMenu(event, id, actions.length)}>
-      <Ellipsis size={17} aria-hidden="true" />
-    </button>
-    <div id={id} popover="auto" className="tenant-row-menu phase-tenant-menu tenant-invite-menu">
-      {actions.map(([label, action]) => <button key={label} type="button"
-        className={action === remove ? 'tenant-invite-delete' : undefined}
-        onClick={(event) => { event.currentTarget.parentElement.hidePopover(); action() }}>
-        {label}
-      </button>)}
-    </div>
-  </div>
 }
 
 export function TenantStatusControl({ row, targets, select, labeled = false }) {

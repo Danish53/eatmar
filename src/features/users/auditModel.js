@@ -18,7 +18,7 @@ export function changedFields(beforeValue, afterValue) {
 const actions = {
   'Invitation issued': 'User invited', 'Invitation accepted and MFA enrolled': 'User accepted invite',
   'Role permissions updated': 'Role edited', 'Invite issued': 'Invite sent',
-  'Invitation recorded': 'Invite sent', 'Invitation revoked': 'Invite revoked',
+  'Invitation recorded': 'Invite sent', 'Invitation revoked': 'Invite revoked', 'Invitation removed': 'Invite deleted',
   'Invitation resend recorded': 'Invite resent', 'Activation approved': 'Tenant approved',
   'Company information updated': 'Tenant edited', 'Profile updated': 'Tenant edited', 'Organization profile updated': 'Tenant edited',
   'Change plan': 'Plan changed', 'Create subscription': 'Subscription created', 'Extend trial': 'Trial extended',
@@ -27,15 +27,15 @@ const actions = {
 }
 const tenantStatus = { Active: 'Tenant reactivated', Suspended: 'Tenant suspended', Archived: 'Tenant archived' }
 const allowedActions = new Set([
-  'Tenant created', 'Tenant approved', 'Tenant suspended', 'Tenant reactivated', 'Tenant archived', 'Tenant edited', 'Invite sent', 'Invite resent', 'Invite revoked',
-  'User invited', 'User accepted invite', 'User suspended', 'User reactivated', 'User role assigned', 'User role removed', 'User MFA enabled', 'User expired', 'User invite resent', 'User invite revoked', 'Invitation expired',
+  'Tenant created', 'Tenant approved', 'Tenant suspended', 'Tenant reactivated', 'Tenant archived', 'Tenant edited', 'Invite sent', 'Invite resent', 'Invite revoked', 'Invite deleted',
+  'User invited', 'User accepted invite', 'User suspended', 'User reactivated', 'User deactivated', 'User role assigned', 'User role removed', 'User MFA enabled', 'User expired', 'User invite resent', 'User invite revoked', 'Invitation expired',
   'Role created', 'Role copied', 'Role edited', 'Role activated', 'Role deactivated', 'Role deleted',
-  'Subscription created', 'Plan changed', 'Trial extended', 'Subscription suspended', 'Subscription cancelled', 'Subscription renewed', 'ASP invoice issued', 'ASP invoice paid', 'ASP invoice overdue',
-  'Invoice created', 'Invoice submitted', 'FTA reporting failed', 'Invoice received', 'Invoice validated', 'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group member linked', 'Group member unlinked', 'Group renamed',
-  'Support ticket created', 'Support ticket assigned', 'Support ticket priority changed', 'Support ticket status changed', 'Support reply sent', 'Support internal note added',
+  'Subscription created', 'Plan created', 'Payment recorded', 'Activate plan', 'Deactivate plan', 'Plan changed', 'Trial extended', 'Subscription suspended', 'Subscription reactivated', 'Subscription cancelled', 'Subscription renewed', 'ASP invoice issued', 'ASP invoice paid', 'ASP invoice overdue',
+  'Invoice created', 'Invoice submitted', 'FTA reporting failed', 'Invoice received', 'Invoice validated', 'Invoice sent', 'Invoice delivered', 'Invoice rejected', 'Invoice retry', 'Group created', 'Group updated', 'Group billing changed', 'Group archived', 'Group reactivated', 'Group deleted', 'Member archived — removed from Group', 'Group member linked', 'Group member unlinked', 'Group renamed',
+  'API key revoked', 'Support ticket created', 'Support ticket assigned', 'Support ticket priority changed', 'Support ticket status changed', 'Support reply sent', 'Support internal note added',
   'Login failed', 'MFA setup required', 'Audit logs exported', 'Platform settings updated', 'Grant revoked', 'Monitoring alert acknowledged', 'Monitoring alert resolved',
 ])
-const subscriptionStatus = { Suspended: 'Subscription suspended', Cancelled: 'Subscription cancelled' }
+const subscriptionStatus = { Active: 'Subscription reactivated', Suspended: 'Subscription suspended', Cancelled: 'Subscription cancelled' }
 
 export function normalizeAudit(event, source, tenantName) {
   const original = event.action

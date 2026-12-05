@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react'
 import { Eye, Plus } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import DataTable from '../components/DataTable.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
@@ -144,7 +144,18 @@ export default function SupportTicketsPage() {
   const [demo, setDemo] = useState(readSupportPreview)
   const [filters, setFilters] = useState(initialFilters)
   const [revision, refresh] = useState(0)
-  const [picked, pick] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const [selectedTicket, pick] = useState(null)
+  const linkedTicket = params.get('ticket')
+  const picked = selectedTicket ?? linkedTicket
+  function closeTicket() {
+    pick(null)
+    if (linkedTicket) {
+      const next = new URLSearchParams(params)
+      next.delete('ticket')
+      setParams(next, { replace: true })
+    }
+  }
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
@@ -174,8 +185,8 @@ export default function SupportTicketsPage() {
   const options = preview ? availableActions : Object.fromEntries(Object.entries(availableActions).map(([key, value]) => [key, detail.data?.capabilities?.[key] === true ? value : false]))
   const canCreate = ['Super Admin', 'Support'].includes(actor?.role) && (preview || directory.data?.capabilities?.create === true)
   const counts = [
-    ['Open tickets', rows.filter(row => row.status !== 'Closed').length],
-    ['High priority open', rows.filter(row => row.status !== 'Closed' && row.priority === 'High').length],
+    ['Open tickets', rows.filter(row => !['Resolved', 'Closed'].includes(row.status)).length],
+    ['High priority open', rows.filter(row => !['Resolved', 'Closed'].includes(row.status) && row.priority === 'High').length],
     ['Overdue', rows.filter(row => row.sla.overdue).length],
     ['Resolved today', rows.filter(row => Number.isFinite(Date.parse(row.resolvedAt)) && auditDay(Date.parse(row.resolvedAt)) === today).length],
   ]
@@ -240,8 +251,8 @@ export default function SupportTicketsPage() {
     </section>
     {picked && (ticket ? <TicketDrawer key={picked} {...{ ticket, options, supportUsers, busy }} tenantName={tenantName(ticket)} highHours={highHours} sla={ticketSla(ticket, highHours, now)}
       history={preview ? demo.history.filter(row => row.resourceId === ticket.id) : detail.data?.history ?? []}
-      error={failure} close={() => pick(null)} mutate={mutate} />
-      : <UserDialog title={picked} showClose hideCancel hideSubmit close={() => pick(null)} submit={event => event.preventDefault()}>
+      error={failure} close={closeTicket} mutate={mutate} />
+      : <UserDialog title={picked} showClose hideCancel hideSubmit close={closeTicket} submit={event => event.preventDefault()}>
         <PageState type={detail.error ? 'error' : 'loading'} message={detail.error ? 'Ticket details are unavailable.' : 'Loading ticket…'} />
       </UserDialog>)}
     {creating && <UserDialog title="Create Ticket" label="Create Ticket" showClose busy={busy} error={failure} close={() => setCreating(false)} submit={create}>

@@ -8,23 +8,26 @@ const companyNames = ['Sample Juniper Trading', 'Sample Juniper Logistics', 'Sam
 export const sampleTenants = companyNames.map((name, index) => {
   const id = 'sample-tenant-' + String(index + 1).padStart(2, '0')
   const joinedAt = '2026-11-' + String(index + 10).padStart(2, '0') + 'T09:00:00Z'
+  const identityIndex = index === 2 ? 3 : index === 3 ? 2 : index
   const status = index === 2 ? 'Suspended' : index !== 1 && index % 3 === 1 ? 'In Onboarding' : 'Active'
+  const hasIdentity = ['Active', 'Suspended', 'Pending Approval'].includes(status)
+  const tin = hasIdentity ? String(1000000000 + identityIndex) : ''
   return {
-    id, name, legalName: name, sample: true, source: 'Super Admin', joinedAt, updatedAt: joinedAt,
+    id, tenantNumber: 'TEN-' + String(index + 1).padStart(3, '0'), name, legalName: name, sample: true, identityVersion: 1, source: hasIdentity ? 'EmaraTax' : 'Invite', joinedAt, updatedAt: joinedAt,
     status, stage: status === 'In Onboarding' ? 'In Progress' : 'Complete',
-    country: 'AE', emirate: index % 2 ? 'Sharjah' : 'Dubai',
+    country: 'AE', emirate: index === 3 ? 'Abu Dhabi' : index > 3 && index % 2 ? 'Sharjah' : 'Dubai',
     type: index === 1 || index === 2 ? 'Subsidiary' : 'Parent Company',
     parentId: index === 1 || index === 2 ? 'sample-tenant-01' : '',
     legalEntityId: 'sample-entity-' + (index + 1),
-    vatRegistered: index === 0 ? true : undefined,
-    grant: status === 'Active' ? previewGrant(id, joinedAt) : undefined,
+    vatRegistered: hasIdentity ? true : undefined,
+    grant: hasIdentity ? previewGrant(id, joinedAt) : undefined,
     mandates: index === 0 ? { fta: 'Active', peppol: 'Enabled' } : undefined,
     smp: index === 0 ? { id: 'DEMO-SMP-01', status: 'Registered' } : undefined,
     taxVerification: index === 0 ? 'Verified' : 'Not Provided',
-    trn: index === 0 ? '100000000012303' : '',
+    trn: tin ? tin + '00003' : '',
     profile: { legalId: index === 0 ? '112345678900003' : 'SAMPLE-REG-' + (index + 1), legalType: 'TL', email: 'team' + index + '@example.test', ...(index === 0 ? { tradeName: name, address: 'Sample Business Centre, Dubai', contactName: 'Sample Finance Team', website: 'https://juniper.example.test' } : {}) },
-    tin: index === 0 ? '1000000000' : '',
-    participantId: index === 0 ? '0235:1000000000' : '',
+    tin,
+    participantId: tin ? '0235:' + tin : '',
     agreementSignedAt: index === 0 ? '2026-10-18' : undefined,
     email: 'team' + index + '@example.test',
     branches: index === 0 ? [

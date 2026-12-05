@@ -20,6 +20,7 @@ export default function App() {
   const [account, setAccount] = useState(readManagedAccount)
   const [signedIn, setSignedIn] = useState(() => sessionStorage.getItem(sessionKey) === 'active' || Boolean(account && !account.tenantId))
 
+  const platformHome = { Support: '/operations/support-tickets', Operations: '/operations/monitoring', Billing: '/operations/billing' }[account?.role] ?? '/dashboard'
   const accountHome = account?.tenantId ? '/workspace/' + encodeURIComponent(account.tenantId) : '/staff-account'
 
   useEffect(() => {
@@ -79,15 +80,15 @@ export default function App() {
     <BrowserRouter>
       <ConfirmIdentityDialog />
       <Routes>
-        <Route path="/account/sign-in" element={staticPreview ? <Navigate to="/login" replace /> : signedIn ? <Navigate to="/dashboard" replace /> : account ? <Navigate to={accountHome} replace /> : <ManagedAccountPage onSignIn={signInManaged} />} />
-        <Route path="/accept-invitation/:token" element={staticPreview ? <FoundationPage missing /> : account ? <Navigate to={signedIn ? '/dashboard' : accountHome} replace /> : <ManagedAccountPage invitation onSignIn={signInManaged} />} />
+        <Route path="/account/sign-in" element={staticPreview ? <Navigate to="/login" replace /> : signedIn ? <Navigate to={platformHome} replace /> : account ? <Navigate to={accountHome} replace /> : <ManagedAccountPage onSignIn={signInManaged} />} />
+        <Route path="/accept-invitation/:token" element={staticPreview ? <FoundationPage missing /> : account ? <Navigate to={signedIn ? platformHome : accountHome} replace /> : <ManagedAccountPage invitation onSignIn={signInManaged} />} />
         <Route path="/workspace/:tenantId/roles" element={<AccountWorkspace account={account} onSignOut={signOut} showRoles />} />
         <Route path="/workspace/:tenantId" element={<AccountWorkspace account={account} onSignOut={signOut} />} />
         <Route path="/staff-account" element={<AccountWorkspace account={account} onSignOut={signOut} />} />
-        <Route path="/login" element={signedIn ? <Navigate to="/dashboard" replace /> : <LoginPage onSignIn={signIn} />} />
+        <Route path="/login" element={signedIn ? <Navigate to={platformHome} replace /> : <LoginPage onSignIn={signIn} />} />
         <Route path="/forgot-password" element={<PasswordRecoveryPage key="forgot" />} />
         <Route path="/reset-password" element={<PasswordRecoveryPage key="reset" />} />
-        <Route path="/" element={<Navigate to={signedIn ? '/dashboard' : account ? accountHome : '/login'} replace />} />
+        <Route path="/" element={<Navigate to={signedIn ? platformHome : account ? accountHome : '/login'} replace />} />
         <Route path="/onboarding/register" element={<CustomerOnboardingPage registration />} />
         <Route path="/onboarding/invitation/:inviteId" element={<CustomerOnboardingPage registration />} />
         <Route path="/onboarding/application/:applicationId" element={<CustomerOnboardingPage />} />

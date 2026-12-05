@@ -25,7 +25,7 @@
         <cac:Country><cbc:IdentificationCode>AE</cbc:IdentificationCode></cac:Country>
       </cac:PostalAddress>
       <cac:PartyTaxScheme>
-        <cbc:CompanyID>100000000012303</cbc:CompanyID>
+        <cbc:CompanyID>100000000000003</cbc:CompanyID>
         <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
       </cac:PartyTaxScheme>
       <cac:PartyTaxScheme>
@@ -41,7 +41,7 @@
   </cac:AccountingSupplierParty>
   <cac:AccountingCustomerParty>
     <cac:Party>
-      <cbc:EndpointID schemeID="0235">9000000001</cbc:EndpointID>
+      <cbc:EndpointID schemeID="0235">9900000098</cbc:EndpointID>
       <cac:PartyIdentification><cbc:ID>DEMO-BUYER-001</cbc:ID></cac:PartyIdentification>
       <cac:PostalAddress>
         <cbc:StreetName>Sample Business Centre, Dubai</cbc:StreetName>

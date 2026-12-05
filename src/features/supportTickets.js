@@ -84,13 +84,13 @@ const seed = [
     createdAt: '2026-08-18T00:00:00+04:00', createdBy: { name: 'System', role: 'System' }, source: 'FTA escalation',
     invoice: { kind: 'e-invoice', id: 'sample-ar-1', uuid: '48c0dcae-d0e5-4dc1-8899-550000000001', number: 'DEMO-AR-001', direction: 'AR' },
     issue: 'Reporting incomplete. The FTA connector did not confirm this submission.' },
-  { id: 'SUP-002', subject: 'Tenant has no grant recorded', tenantId: 'sample-tenant-01', category: 'Onboarding / Grant', priority: 'Medium',
+  { id: 'SUP-002', subject: 'Grant recorded — DEMO-GRANT-01', resolvedAt: '2026-12-04T09:00:00+04:00', tenantId: 'sample-tenant-01', category: 'Onboarding / Grant', priority: 'Medium',
     createdAt: '2026-11-20T00:00:00+04:00', issue: 'Historical issue. See the linked tenant for the current grant status.' },
-  { id: 'SUP-003', subject: 'BILL-002 total shows Pending server calculation', tenantId: 'sample-tenant-04', category: 'Billing / Plan / Quota', priority: 'Low',
+  { id: 'SUP-003', subject: 'BILL-002 repriced', resolvedAt: '2026-12-04T09:15:00+04:00', tenantId: 'sample-tenant-04', category: 'Billing / Plan / Quota', priority: 'Low',
     createdAt: '2026-12-01T00:00:00+04:00', invoice: { kind: 'billing', id: 'DEMO-BILL-002', number: 'DEMO-BILL-002' },
     issue: 'Historical issue. See the linked billing invoice for the current total.' },
 ].map(({ issue, ...ticket }) => ({
-  ...ticket, status: 'Open', assigneeId: null, createdBy: ticket.createdBy ?? { name: 'Not recorded' },
+  ...ticket, status: ticket.resolvedAt ? 'Resolved' : 'Open', assigneeId: null, createdBy: ticket.createdBy ?? { name: 'Not recorded' },
   messages: ticket.source ? [{ id: ticket.id + '-source', at: ticket.createdAt, author: ticket.createdBy, text: issue, type: 'reply' }] : [],
   context: ticket.source ? undefined : issue,
 }))

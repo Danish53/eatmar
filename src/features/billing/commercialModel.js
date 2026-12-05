@@ -23,7 +23,8 @@ export function billingUrl(module, id, query) {
 export const subscriptions = ['Trial','Active','Past due','Suspended','Cancelled']
 export const models = ['Group Billing','Individual Billing']
 export const cycles = ['Monthly','Yearly']
-export const features = ['ASP Portal','API access','ERP integration','SFTP','Advanced reporting']
+export const entitlements = ['Invoices', 'FTA Reporting', 'Users & Roles', 'API Keys', 'Webhooks', 'ERP & SFTP', 'Certificates', 'Reports', 'Support SLA']
+export const features = ['ASP Portal','API access','ERP integration','SFTP','Advanced reporting', ...entitlements]
 export const limits = [
   ['users','Maximum users'], ['entities','Maximum legal entities'], ['invoices','Monthly invoice volume'],
   ['api','API quota'], ['storage','Storage limit (GB)'],
@@ -33,7 +34,12 @@ export const money = (amount,currency='AED',options={}) => new Intl.NumberFormat
 export const label = row => row?.legalName ?? row?.name ?? 'Unavailable'
 export const record = (rows,id) => rows.find(row=>row.id===id)
 export const accountName = (data,id) => record(data.accounts,id)?.name ?? 'Unavailable'
-export const allowedBilling = (account,preview,permission) => preview || account?.permissions?.includes(permission)===true
+export function allowedBilling(account, preview, permission) {
+  if (preview) return true
+  if (!account || account.tenantId) return false
+  if (permission === 'billing:view') return ['Super Admin', 'Billing', 'Finance', 'Operations', 'Support', 'Auditor', 'Read-only Auditor'].includes(account.role) || account.permissions?.includes(permission) === true
+  return ['Super Admin', 'Billing', 'Finance'].includes(account.role) && account.permissions?.includes(permission) === true
+}
 
 export const endDate = (value, cycle) => {
   const at=new Date(value+'T00:00:00Z')
@@ -49,6 +55,7 @@ export const monthlyRate = (subscription,plan) => (subscription?.rate ?? plan?.p
 
 export function subscriptionTargets(status) {
   if (status === 'Cancelled') return []
+  if (status === 'Suspended') return ['Active', 'Cancelled']
   return ['Active', 'Past due'].includes(status) ? ['Suspended', 'Cancelled'] : ['Cancelled']
 }
 
@@ -74,7 +81,7 @@ export function commercialSnapshot(data, today = date(new Date().toISOString()),
     const effective = pending?.effective && pending.effective <= today && status !== 'Cancelled'
     return { ...row, status: subscriptionsStatus(status), ...(effective ? {
       planId: pending.id, rate: pending.rate, cycle: pending.cycle, pendingPlan: null,
-      renewal: endDate(pending.effective, pending.cycle),
+      periodStart: pending.effective, renewal: endDate(pending.effective, pending.cycle),
     } : {}) }
   })
   return { ...data, invoices, subscriptions }
@@ -127,11 +134,11 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
     const numbers = Object.fromEntries(['price',...limits.map(([key])=>key)].map(key=>[key,String(input[key]??'').trim()===''?NaN:Number(input[key])]))
     if (Object.values(numbers).some(value=>!Number.isFinite(value)||value<0) || ['users','entities','invoices','api'].some(key=>!Number.isInteger(numbers[key]))) throw new Error('Enter valid prices and limits.')
     next={...target,name,code,cycle:input.cycle,...numbers,support:input.support,currency:'AED',status:target?.status ?? 'Active',
-      features:features.filter(feature=>input.features?.includes(feature)),restrictions:input.restrictions}
+      features:features.filter(feature=>input.features?.includes(feature)),restrictions:input.restrictions,createdAt:target?.createdAt ?? now}
   } else if (kind==='plans') {
     const status=action==='Activate plan'?'Active':'Inactive'
     if (target.status===status) throw new Error('Plan already has that status.')
-    if (status === 'Inactive' && data.subscriptions.some(row => (row.planId === id || row.pendingPlan?.id === id) && row.status !== 'Cancelled')) throw new Error('This plan is still used by a tenant subscription.')
+    if (status === 'Inactive' && ['START', 'GROUP'].includes(target.code) && input.confirm !== 'yes') throw new Error('Confirm plan deactivation.')
     next={...target,status}
   } else if (kind==='accounts') {
     const { name,payerName,payerRef,agreement,signedAt,model,tenantId }=input
@@ -154,11 +161,15 @@ export function updateCommercial(data, action, id, input, entities, now=new Date
     if (action==='Change plan') {
       const plan=record(data.plans,input.planId)
       if (plan?.status!=='Active' || plan.id===target.planId) throw new Error('Choose a different active plan.')
-      next={...target,planId:plan.id,rate:plan.price,cycle:plan.cycle,pendingPlan:null}
+      const today = date(now)
+      if (input.effective === 'next') {
+        if (!target.renewal || target.renewal <= today) throw new Error('A future billing date is required to schedule a plan change.')
+        next = { ...target, pendingPlan: { id:plan.id, rate:plan.price, cycle:plan.cycle, effective:target.renewal } }
+      } else next = { ...target, planId:plan.id, rate:plan.price, cycle:plan.cycle, periodStart:today, renewal:endDate(today, plan.cycle), pendingPlan:null }
     } else if (action==='Update subscription') {
-      if (!['Suspend subscription','Cancel subscription'].includes(input.updateAction)) throw new Error('Choose a subscription action.')
-      if (input.updateAction === 'Suspend subscription' && !['Active','Past due'].includes(target.status)) throw new Error('Only active or past due subscriptions may be suspended.')
-      next = { ...target, status: input.updateAction === 'Suspend subscription' ? 'Suspended' : 'Cancelled' }
+      const status = { 'Suspend subscription': 'Suspended', 'Cancel subscription': 'Cancelled', 'Reactivate subscription': 'Active' }[input.updateAction]
+      if (!subscriptionTargets(target.status).includes(status)) throw new Error('Choose an available subscription status.')
+      next = { ...target, status }
     } else if (action==='Extend trial' || action==='Renew subscription') {
       if (action==='Renew subscription' && record(data.accounts,target.accountId)?.status!=='Active') throw new Error('Activate the billing account before renewing.')
       if (!input.renewal || input.renewal<=target.renewal) throw new Error('Choose a date after the current renewal date.')

@@ -42,7 +42,8 @@ export default function PreviewRoleEditor({ initial, onSave, onCancel, catalog, 
           <h2>Role information</h2>
           <div className="tenant-editor-grid">
             <label>Role name<input value={draft.name} onChange={(event) => update('name', event.target.value)} required maxLength={80} /></label>
-            <label>Role type<select value={draft.scope} disabled={Boolean(draft.id)} onChange={(event) => update('scope', event.target.value)}><option value="platform">Platform Role</option><option value="tenant">Tenant Role</option></select></label>
+            <label>Role type<input readOnly value="Custom" /></label>
+            <label>Scope<select value={draft.scope} disabled={Boolean(draft.id)} onChange={(event) => update('scope', event.target.value)}><option value="platform">Platform Role</option><option value="tenant">Tenant Role</option></select></label>
           </div>
           {draft.scope === 'tenant' && <label>Tenant<select required disabled={Boolean(draft.id)} value={draft.tenant} onChange={event => update('tenant', event.target.value)}><option value="">Choose a tenant</option>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
           <label>Description<textarea rows={2} maxLength={500} value={draft.description} onChange={(event) => update('description', event.target.value)} /></label>

@@ -238,6 +238,8 @@ export function userDetails(actor, scope, id, showSessions = false) {
     loginHistory: !user.loginHistory?.length ? [] : userCapabilities(actor, scope).sessions ? user.loginHistory.slice(0, 5) : null,
     security: showSessions ? { loginHistory: user.loginHistory ?? [], passwordUpdatedAt: user.passwordUpdatedAt } : undefined,
     acrossTenants: scope ? tenantAssignments(user.email, new Set([...workspaces.keys()].filter(id => permissionsFor(actor, id).has('users:view')))) : [],
+    activity: userCapabilities(actor, scope).audit ? history.filter(event => event.resourceId === id && event.tenantId === scope)
+      .map(event => normalizeAudit(event, 'User', workspaces.get(scope)?.name)).filter(Boolean).slice(0, 10) : [],
     effective: effectiveAccess(user, scope),
     assignments: grants(user).map(({ roleId, unitId }) => ({ role: getRole(scope, roleId)?.name, description: getRole(scope, roleId)?.description, roleId, unitId, permissions: [...permissionsFor(user, scope, unitId)] })),
     sessions: showSessions ? [...sessions.values()].filter((session) => session.accountId === id && activeSession(session))

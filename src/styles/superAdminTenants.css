@@ -4,6 +4,12 @@
 .tenant-directory-company { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tenant-directory-company .super-tenant-row-name { min-width: 0; overflow-wrap: anywhere; }
 .tenant-invite-actions { flex: none; }
+.tenant-invite-row-actions { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
+.tenant-status-dialog.tenant-resend-dialog { width: 380px; max-width: calc(100vw - 24px); }
+.tenant-resend-dialog p { margin: 0; font-size: .8125rem; }
+.tenant-danger-confirm .tenant-primary { background: #a22038; border-color: #a22038; color: #fff; }
+.tenant-invite-menu > a { display: block; padding: 6px 8px; font-size: 13px; }
+.tenant-invite-menu > small { display: block; padding: 4px 8px; }
 .tenant-invite-menu .tenant-invite-delete { color: var(--danger, #b42318); }
 .tenant-skeleton { display: inline-block; width: clamp(45px, 8vw, 95px); height: 11px; border-radius: 4px; background: var(--surface-accent); vertical-align: middle; }
 .tenant-status[class*="tenant-pill-"] { background: #eef0f3; color: #424958; }

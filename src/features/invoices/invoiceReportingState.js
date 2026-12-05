@@ -36,6 +36,7 @@ export function previewInvoiceRows(tenants, direction, tenantId, currentRetries)
 }
 
 export async function retryFtaReporting(row, reason, preview) {
+  if (row.reporting !== 'Rejected') throw new Error('Retry is only available when FTA status is Rejected.')
   if (!ftaRetryAllowed(row, preview)) throw new Error('Reporting retry is unavailable for this rejection.')
   if (!preview) {
     await userRequest('fta-reporting/retry', { data: { invoiceUuid: row.uuid, rejectionId: row.rejectionId, tenantId: row.tenantId, direction: row.direction, reason } })

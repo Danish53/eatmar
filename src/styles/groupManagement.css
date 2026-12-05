@@ -1,0 +1,70 @@
+﻿.tenant-status-dialog.group-editor { width: 720px; max-width: calc(100vw - 28px); }
+.group-editor-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.group-editor-wide { grid-column: 1 / -1; }
+.group-editor .tenant-actions { justify-content: space-between; }
+.group-management .page-heading h1 { font-size: 24px; }
+.group-management .phase-tenant-filters > .tenant-search { align-self: end; width: 100%; margin: 0; }
+.group-management .tenant-search input { min-height: 34px; padding-block: 5px; font-size: 13px; }
+.group-management .tenant-table td { height: 48px; }
+.group-management .table-scroll { overflow-x: auto; }
+.group-management .group-actions-cell { text-align: right; }
+.group-management .group-row-actions { justify-content: flex-end; flex-wrap: nowrap; gap: 12px; }
+.group-row-actions > span { display: inline-flex; }
+.group-row-actions > span:has(button:disabled) > button { pointer-events: none; }
+.group-cell-stack { display: grid; gap: 2px; }
+.group-cell-stack small { color: var(--muted); }
+.group-empty { display: grid; justify-items: center; gap: 10px; padding-block: 10px; }
+.group-title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.group-detail-menu { position: relative; }
+.group-detail-menu summary { list-style: none; cursor: pointer; }
+.group-detail-menu summary::-webkit-details-marker { display: none; }
+.group-detail-menu > div { position: absolute; top: calc(100% + 5px); right: 0; display: grid; min-width: 168px; padding: 5px; z-index: 3; }
+.group-detail-menu button { padding: 8px; border: 0; background: none; border-radius: 5px; text-align: left; color: var(--text); }
+.group-detail-menu button:hover { background: var(--surface-hover); }
+.group-detail-menu button:disabled { color: var(--muted); opacity: .6; cursor: not-allowed; }
+.group-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 16px; }
+.group-summary dt { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.group-summary dd { margin: 6px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.group-management .tenant-detail-tabs { display: flex; flex-wrap: wrap; }
+.group-management .super-tenant-mobile-tabs { display: none; }
+.group-editor-note { margin: 0; font-size: 13px; }
+.group-editor-fields > :is(label, fieldset) { min-width: 0; }
+.group-editor-fields fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.group-editor-fields legend { font-size: 13px; font-weight: 600; }
+.group-member-picker { display: grid; min-width: 0; gap: 8px; }
+.group-member-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-member-chips > span { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px 2px 10px; background: var(--surface-accent); border-radius: 16px; font-size: 12px; }
+.group-member-chips button { padding: 3px; border: 0; background: transparent; color: var(--accent); }
+.group-row-actions button:disabled { cursor: not-allowed; opacity: .45; }
+.tenant-status-dialog.group-create { --create-padding: 24px; padding: 0; border-radius: 12px; }
+.group-create .status-modal-header { align-items: center; padding: 15px var(--create-padding); }
+.group-create .status-modal-header h2 { margin: 0; }
+.group-create .tenant-form { gap: 14px; margin: 0; padding: 16px var(--create-padding) 0; }
+.group-create .user-admin-dialog-fields { gap: 16px; }
+.group-create .group-editor-note { padding: 10px 12px; background: var(--surface-hover); border-radius: 8px; line-height: 1.45; }
+.group-create .group-editor-fields > label, .group-create .group-member-heading label { font-size: 13px; font-weight: 600; }
+.group-create .group-editor-fields :is(input:not([type=radio], [type=checkbox]),select) { min-height: 38px; }
+.group-create .group-billing-type, .group-create .group-checklist { display: grid; gap: 8px; margin: 0; background: var(--surface-subtle); }
+.group-create .tenant-check { align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.group-create .tenant-check input { flex: 0 0 auto; width: auto; margin: 2px 0 0; padding: 0; }
+.group-create .group-member-picker { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.group-create .group-member-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.group-create .group-member-count { border-radius: 20px; color: var(--accent); background: var(--surface-accent); padding: 3px 8px; font-size: 11px; }
+.group-create .group-member-chips:empty { display: none; }
+.group-create .group-checklist legend small { margin-inline-start: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.group-create .tenant-form > .tenant-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--create-padding));
+  padding: 12px var(--create-padding);
+  background: #fff;
+}
+@media (max-width: 520px) {
+  .tenant-status-dialog.group-create { --create-padding: 14px; }
+}
+@media (max-width: 760px) {
+  .group-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .group-editor-fields { grid-template-columns: minmax(0, 1fr); }
+}
+

@@ -1,6 +1,6 @@
 ﻿import { useState } from 'react'
 import { ArrowLeft, Eye, Landmark, Network, Plus } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { readCommercial } from '../features/billing/commercialPreview.js'
 import { tenantCommercial } from '../features/billing/commercialModel.js'
 import { planFeatureAllowed } from '../features/billing/PlanEntitlements.jsx'
@@ -13,6 +13,7 @@ import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import { AccessSearch, AccessTabs } from '../features/users/AccessControls.jsx'
 import AuditTable from '../features/users/AuditTable.jsx'
+import ApiKeysPanel from '../features/users/ApiKeysPanel.jsx'
 import { IntegrationForm, IntegrationReceipt } from '../features/users/IntegrationForms.jsx'
 import { userRequest } from '../features/users/api.js'
 import { useUserData } from '../features/users/useUserData.js'
@@ -42,13 +43,14 @@ function ConnectorList({ data, error, preview, filters, change, add, planNotice,
   const type = tab === 'all' ? filters.get('type') ?? '' : tab
   const query = (filters.get('q') ?? '').trim().toLowerCase()
   const status = filters.get('status') ?? '', tenant = filters.get('tenant') ?? ''
-  const rows = (data?.rows ?? []).filter(row => (!type || row.type === type) && (!status || connectorStatus(row).value === status) &&
+  const draft = { id: 'DEMO-ERP-DRAFT', name: 'ERP & SFTP', type: 'erp', status: 'Draft', reason: 'Draft — spec pending', draft: true }
+  const rows = (preview && isTenantPreview() ? [draft] : data?.rows ?? []).filter(row => row.type !== 'key' && (!type || row.type === type) && (!status || connectorStatus(row).value === status) &&
     (!tenant || row.tenantId === tenant) && [row.name, row.tenant, typeLabel(row.type)].some(value => String(value ?? '').toLowerCase().includes(query)))
   const pages = Math.max(1, Math.ceil(rows.length / 10))
   const page = Math.min(pages, Math.max(1, Math.floor(Number(filters.get('page')) || 1)))
   const tenantColumn = column('tenant', 'Tenant')
   const state = column('status', 'Status', row => <Status row={row} />)
-  const eye = column('actions', 'Actions', row => <Link className="tenant-row-action" to={connectorUrl(row.id)}
+  const eye = column('actions', 'Actions', row => row.draft ? <button type="button" className="tenant-row-action" disabled aria-label="View draft"><Eye size={15} aria-hidden="true" /></button> : <Link className="tenant-row-action" to={connectorUrl(row.id)}
     title="View" aria-label={'View ' + row.name}><Eye size={15} aria-hidden="true" /></Link>)
   const columns = tab === 'key' ? [column('name', 'Key name'), tenantColumn, dateColumn('createdAt', 'Created'), dateColumn('lastUsed', 'Last used'), state, eye]
     : tab === 'webhook' ? [column('name', 'Webhook'), tenantColumn, column('url', 'URL'), column('events', 'Events', row => row.events?.join(', ') || dash),
@@ -71,7 +73,7 @@ function ConnectorList({ data, error, preview, filters, change, add, planNotice,
     {planNotice ? <section className="panel tenant-record-content"><PageState message={planNotice} /></section> : <section className="panel tenant-list-panel">
       <div className="tenant-filters phase-tenant-filters">
         <AccessSearch label="Search integrations" value={filters.get('q') ?? ''} change={value => change('q', value)} />
-        {tab === 'all' && select('Type', 'type', type, connectorTypes, 'All')}
+        {tab === 'all' && select('Type', 'type', type, connectorTypes.filter(([id]) => id !== 'key'), 'All')}
         {select('Status', 'status', status, connectorStatuses.map(value => [value, value]), 'All')}
         {select('Tenant', 'tenant', tenant, tenants.map(row => [row.id, row.name]), 'All tenants')}
       </div>
@@ -195,6 +197,11 @@ export default function IntegrationsPage() {
     } catch (problem) { setFailure(problem.message) }
     finally { setBusy(false) }
   }
+
+  if (connectorId && data?.connector?.type === 'key') return <Navigate replace to={integrationPath + '?typeTab=key'} />
+  if (!connectorId && filters.get('typeTab') === 'key') return <div className="tenants-view tenant-directory super-tenants integrations-workspace">
+    <ApiKeysPanel {...{ tenants, health, preview: isTenantPreview() || staticPreview, data, error, filters, change }} refresh={() => refresh(value => value + 1)} />
+  </div>
 
   return <div className="tenants-view tenant-directory super-tenants integrations-workspace">
     {connectorId ? data?.connector ?

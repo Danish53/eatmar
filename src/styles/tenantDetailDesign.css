@@ -1,0 +1,87 @@
+﻿.tenant-detail-design.tenants-view { gap: 24px; font-size: 14px; }
+.tenant-detail-design .tenant-back { margin: 0; padding-inline: 0; }
+.tenant-detail-design :is(.tenant-detail-header,.tenant-detail-name,.tenant-detail-actions,.tenant-detail-copy) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tenant-detail-design .tenant-detail-header { justify-content: space-between; gap: 16px; }
+.tenant-detail-design .tenant-detail-name h1 { font-size: 24px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.tenant-detail-design .tenant-detail-id { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.tenant-detail-design .tenant-detail-actions { flex: none; flex-wrap: wrap; }
+.tenant-detail-design .tenant-detail-summary { padding: 16px; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px 16px; margin: 0; }
+.tenant-detail-summary dt { text-transform: uppercase; font-size: 12px; color: var(--muted); }
+.tenant-detail-summary dd { font-weight: 600; margin: 8px 0 0; overflow-wrap: anywhere; }
+.tenant-detail-design .tenant-detail-tabs { position: sticky; z-index: 3; top: var(--topbar-height, 0px); display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 8px; overflow: visible; }
+.tenant-detail-design .tenant-detail-tabs a { flex: 0 0 auto; color: var(--muted); font-size: 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px 12px; }
+.tenant-detail-design .tenant-detail-tabs a[aria-current] { color: var(--text); background: transparent; border-bottom-color: var(--info, #245b91); font-weight: 600; }
+.tenant-detail-design :is(.tenant-detail-pane,.tenant-detail-stack,.tenant-detail-grid) { display: grid; min-width: 0; align-content: start; gap: 24px; }
+.tenant-detail-design .tenant-detail-grid { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+.tenant-detail-design .tenant-detail-overview { grid-template-columns: minmax(0,2fr) minmax(0,1fr); }
+.tenant-detail-design :is(.tenant-detail-card,.tenant-detail-stack > section.panel) { display: grid; gap: 12px; padding: 16px; min-width: 0; align-content: start; }
+.tenant-detail-design :is(.tenant-detail-card > header,.tenant-detail-stack > section.panel > h3) { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin: 0; }
+.tenant-detail-design :is(.tenant-detail-card h2,.tenant-detail-stack > section.panel > h3) { font-size: 16px; font-weight: 600; margin: 0; }
+.tenant-detail-design .tenant-detail-facts { margin: 0; min-width: 0; }
+.tenant-detail-facts > div { display: grid; grid-template-columns: 140px minmax(0,1fr); gap: 8px; align-items: baseline; border-bottom: 1px solid var(--border); padding: 12px 0; }
+.tenant-detail-facts dt { color: var(--muted); }
+.tenant-detail-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tenant-detail-design .tenant-status { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; font-size: 12px; font-weight: 600; border-radius: 12px; }
+.tenant-detail-design :is(.tenant-primary,.tenant-secondary) { min-height: 36px; padding: 0 16px; font-size: 14px; font-weight: 600; }
+.tenant-detail-design :is(.tenant-primary,.tenant-secondary) svg { flex: none; }
+.tenant-detail-design .phase-tenant-filters {
+  grid-template-columns: minmax(0, 240px) repeat(auto-fit, minmax(108px, 1fr));
+  align-items: end;
+  gap: 8px 12px;
+}
+.tenant-detail-design .phase-tenant-filters > label { font-size: 12px; }
+.tenant-detail-design .phase-tenant-filters .tenant-search { width: 100%; margin: 0; }
+.tenant-detail-design .phase-tenant-filters :is(input, select) {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  padding-block: 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.tenant-detail-design .tenant-detail-card > .tenants-view .phase-tenant-filters { margin-bottom: 12px; }
+.tenant-detail-design .tenant-table th { height: 40px; text-transform: uppercase; font-size: 12px; color: var(--muted); }
+.tenant-detail-design .tenant-table td { height: 48px; font-size: 14px; }
+.tenant-detail-design .tenant-table tr:hover td { background: var(--surface-hover); }
+.tenant-detail-design :is(th,td).tenant-detail-action-cell { text-align: right; }
+.tenant-detail-design .tenant-table .tenant-actions { justify-content: flex-end; }
+.tenant-detail-design .tenant-detail-delete { color: #a22038; }
+.tenant-detail-design .tenant-table .data-table-empty, .tenant-detail-design .tenant-detail-empty { text-align: center; color: var(--muted); padding-block: 12px; }
+.tenant-detail-design .table-scroll { min-width: 0; overflow-x: auto; scrollbar-width: auto; }
+.tenant-detail-design .tenant-detail-meter > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tenant-detail-meter progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 8px; appearance: none; --meter-fill: #176747; }
+.tenant-detail-meter[data-level="near"] progress { --meter-fill: #745216; }
+.tenant-detail-meter[data-level="over"] progress { --meter-fill: #a22038; }
+.tenant-detail-meter progress::-webkit-progress-bar { background: var(--surface-accent); border-radius: 8px; }
+.tenant-detail-meter progress::-webkit-progress-value { background: var(--meter-fill); border-radius: 8px; }
+.tenant-detail-meter progress::-moz-progress-bar { background: var(--meter-fill); border-radius: 8px; }
+.tenant-detail-design .tenant-detail-quick { display: grid; gap: 12px; }
+.tenant-detail-design .tenant-detail-quick > * { justify-content: center; }
+.tenant-detail-design .tenant-onboarding-timeline { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
+.tenant-onboarding-timeline li { position: relative; display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 8px; align-items: center; min-height: 28px; }
+.tenant-onboarding-timeline li:not(:last-child)::after { content: ''; position: absolute; inset: 24px auto -12px 11px; border-left: 1px solid var(--border); }
+.tenant-onboarding-timeline svg { margin-left: 4px; color: var(--muted); }
+.tenant-onboarding-timeline [data-step="Done"] svg { color: #176747; }
+.tenant-onboarding-timeline [data-step="Current"] svg { color: var(--info, #245b91); }
+.tenant-onboarding-timeline small { grid-column: 2 / -1; }
+.tenant-detail-user-content { display: grid; gap: 16px; min-width: 0; }
+.tenant-detail-user-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); }
+.tenant-detail-user-tabs button { padding: 8px; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
+.tenant-detail-user-tabs button[aria-current] { border-bottom-color: var(--info, #245b91); color: var(--text); font-weight: 600; }
+.tenant-detail-design .tenant-detail-seat-count { color: var(--text); background: var(--surface-hover); }
+.tenant-detail-design .tenant-onboarding-timeline .tenant-pill-done { color: #176747; background: #dcf4e7; }
+.tenant-detail-design .tenant-onboarding-timeline .tenant-pill-current { color: var(--info, #245b91); background: var(--surface-hover); }
+.tenant-detail-design .tenant-status.tenant-pill-expiring-soon { color: #745216; background: #fff1cf; }
+.tenant-detail-design .tenant-status.tenant-pill-expired { color: #97233b; background: #ffe1e7; }
+.tenant-detail-user-drawer.tenant-status-dialog { width: min(760px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
+@media (max-width: 1024px) {
+  .tenant-detail-design .tenant-detail-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 620px) {
+  .tenant-detail-design .tenant-detail-header { flex-wrap: wrap; }
+  .tenant-detail-design .phase-tenant-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tenant-detail-design .phase-tenant-filters .tenant-search { grid-column: 1 / -1; }
+  .tenant-detail-design .tenant-detail-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tenant-detail-design .tenant-detail-tabs a { padding: 8px; }
+}
+

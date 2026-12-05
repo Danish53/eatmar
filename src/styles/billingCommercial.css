@@ -1,35 +1,89 @@
-﻿.billing-preview, .billing-usage-hint { font-size: .75rem; color: var(--muted); }
-.billing-usage-hint { margin-bottom: 8px; }
-.billing-panel { display: grid; gap: 10px; min-width: 0; }
-.billing-panel h2 { font-size: .9375rem; color: var(--primary); }
+.billing-workspace.tenants-view { min-width: 0; gap: 24px; font-size: 14px; }
+.billing-workspace :is(.page-heading h1, .billing-record-title h1) { font-size: 24px; margin: 0; }
+.billing-record-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.billing-record-title, .billing-header-links, .billing-plan-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.billing-header-links { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.billing-workspace .billing-tabs { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 9px; background: #fff; overflow: visible; }
+.billing-workspace .billing-tabs button[aria-current] { border-color: var(--border); border-bottom: 2px solid var(--sidebar-blue); background: var(--surface-hover); color: var(--text); font-weight: 650; }
+.billing-workspace .tenant-detail-card { display: grid; min-width: 0; align-content: start; padding: 16px; gap: 12px; }
+.billing-workspace .tenant-detail-card > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.billing-workspace .tenant-detail-card :is(h2,h3,p) { margin: 0; }
+.billing-workspace .tenant-detail-card h2 { font-size: 16px; font-weight: 600; }
+.billing-workspace .tenant-detail-card h3 { font-size: 14px; font-weight: 650; }
+.billing-pair, .billing-summary-grid { display: grid; gap: 24px; min-width: 0; }
+.billing-pair { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+.billing-summary-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.billing-summary-grid > .panel { display: grid; gap: 5px; padding: 16px; min-width: 0; text-align: left; color: inherit; text-decoration: none; }
+.billing-summary-grid > .panel[aria-pressed="true"], .billing-summary-grid > .panel:hover { background: var(--surface-hover); border-color: var(--field-border); }
+.billing-summary-grid span { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.billing-summary-grid strong { color: var(--primary); font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.billing-summary-grid small, .billing-cell-stack small { color: var(--muted); font-size: 12px; }
+.billing-workspace .billing-filter-row { grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); align-items: end; margin: 0 0 12px; }
+.billing-workspace .billing-filter-row .tenant-search { width: 100%; margin: 0; }
+.billing-workspace .billing-filter-row :is(input,select) { min-height: 34px; padding-block: 5px; font-size: 13px; border-radius: 6px; }
+.billing-clear { align-self: end; justify-self: start; min-height: 34px; }
+.billing-result, .billing-rule { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.billing-workspace .table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: auto; }
 .billing-table :is(th,td) { white-space: nowrap; }
-.billing-plan-price { color: var(--primary); font-weight: 650; font-variant-numeric: tabular-nums; }
-.tenant-directory .billing-filter-row .tenant-search { display: flex; align-items: center; width: 100%; }
-.billing-workspace .table-scroll { max-width: 100%; scrollbar-width: thin; }
-.billing-detail-content { display: grid; min-width: 0; gap: 10px; }
-.billing-detail-content h2 { margin: 0; }
-.billing-facts dd { overflow-wrap: anywhere; }
-.billing-entitlements { display: flex; gap: 5px; flex-wrap: wrap; }
-.tenant-status-dialog.billing-dialog { width: 760px; max-width: calc(100vw - 24px); }
-.billing-form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 8px 10px; }
-.billing-checks { display: flex; flex-wrap: wrap; gap: 7px 14px; border: 1px solid var(--border); border-radius: 6px; padding: 7px; }
-.tenant-form .billing-check { display: flex; align-items: center; gap: 6px; }
-.tenant-status-dialog.billing-plan-dialog { width: 690px; }
-.billing-plan-grid, .billing-plan-features {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.billing-workspace .billing-table th { height: 40px; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.billing-workspace .billing-table td { height: 48px; font-size: 14px; }
+.billing-workspace .billing-table tbody tr:hover td { background: var(--surface-hover); }
+.billing-workspace .billing-table :is(th,td):is(.billing-number,.billing-actions-cell) { text-align: right; font-variant-numeric: tabular-nums; }
+.billing-workspace .billing-table :is(th,td).billing-quantity { text-align: center; }
+.billing-workspace .tenant-status { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+.billing-workspace .tenant-status.tenant-pill-completed { background: #e4f5ed; color: #176747; }
+.billing-workspace .tenant-status:is(.tenant-pill-cancelled,.tenant-pill-refunded) { background: var(--surface-hover); color: var(--muted); }
+.billing-workspace .billing-record-title .tenant-pill-refunded { background: #ffedf0; color: #a22038; }
+.billing-workspace :is(.tenant-primary,.tenant-secondary) { min-height: 36px; }
+.billing-workspace .tenant-primary { background: var(--sidebar-blue); border-color: var(--sidebar-blue); }
+.billing-empty { display: grid; justify-items: center; gap: 8px; padding: 12px; color: var(--muted); text-align: center; white-space: normal; }
+.billing-number, .billing-plan-price { font-variant-numeric: tabular-nums; }
+.billing-plan-price { color: var(--primary); font-weight: 650; }
+.billing-popular { background: #e9f1fc; color: #245b91; border-radius: 12px; padding: 3px 7px; font-size: 12px; }
+.billing-cell-stack { display: grid; gap: 2px; }
+.billing-actions { justify-content: flex-end; flex-wrap: nowrap; }
+.billing-status-select { min-height: 30px; max-width: 105px; padding: 3px 5px; border: 1px solid var(--field-border); border-radius: 6px; color: var(--text); font-size: 12px; background: #fff; }
+.billing-overdue-date { color: #a22038; font-weight: 600; }
+.billing-overdue-banner { margin: 0; padding: 12px; border: 1px solid #ffedf0; border-radius: 8px; background: #ffedf0; color: #a22038; }
+.billing-cross-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.billing-cross-links p { margin: 0; }
+.billing-entitlement-check { display: inline-flex; color: #176747; vertical-align: middle; }
+.billing-workspace .tenant-detail-facts { margin: 0; min-width: 0; }
+.billing-workspace .tenant-detail-facts > div { display: grid; grid-template-columns: 140px minmax(0,1fr); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.billing-workspace .tenant-detail-facts dt { color: var(--muted); }
+.billing-workspace .tenant-detail-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.billing-workspace .tenant-detail-meter > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.billing-workspace .tenant-detail-meter progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 8px; appearance: none; --meter-fill: #176747; }
+.billing-workspace .tenant-detail-meter[data-level="near"] progress { --meter-fill: #745216; }
+.billing-workspace .tenant-detail-meter[data-level="over"] progress { --meter-fill: #a22038; }
+.billing-workspace .tenant-detail-meter progress::-webkit-progress-bar { background: var(--surface-accent); border-radius: 8px; }
+.billing-workspace .tenant-detail-meter progress::-webkit-progress-value { background: var(--meter-fill); border-radius: 8px; }
+.billing-workspace .tenant-detail-meter progress::-moz-progress-bar { background: var(--meter-fill); border-radius: 8px; }
+.tenant-status-dialog.billing-dialog { width: 620px; max-width: calc(100vw - 24px); }
+.tenant-status-dialog.billing-plan-dialog { width: 720px; border-radius: 12px; padding: 20px; }
+.billing-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.billing-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--surface-subtle); }
+.billing-plan-features { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.billing-checks legend { font-size: 13px; font-weight: 600; }
+.tenant-form .billing-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.tenant-form .billing-check input { flex: none; width: auto; margin: 2px 0 0; padding: 0; accent-color: var(--primary); }
+.billing-plan-code { text-transform: uppercase; }
+.billing-only-print { display: none; }
+@media (max-width: 1024px) {
+  .billing-pair { grid-template-columns: minmax(0,1fr); }
 }
-.billing-plan-features { min-width: 0; background: var(--surface-subtle); }
-.billing-plan-features legend { color: var(--primary); font-size: .8125rem; font-weight: 650; }
-.billing-plan-features input { accent-color: var(--primary); flex: none; }
-@media (max-width: 680px) {
-  .billing-plan-grid, .billing-plan-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) {
+  .billing-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .billing-summary-grid strong { font-size: 22px; }
+  .billing-plan-features { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 480px) {
-  .billing-plan-grid, .billing-plan-features { grid-template-columns: minmax(0, 1fr); }
+  .billing-form-grid { grid-template-columns: minmax(0,1fr); }
+  .billing-workspace .tenant-detail-facts > div { grid-template-columns: minmax(108px,140px) minmax(0,1fr); }
 }
 @media print {
-  body:has(.billing-print) :is(.sidebar,.topbar,.billing-workspace > :not(.billing-print),.billing-tabs) { display: none; }
+  body:has(.billing-print) :is(.sidebar,.topbar,.billing-workspace > :not(.billing-print):not(.billing-only-print),.billing-print-button) { display: none; }
   body:has(.billing-print) .admin-shell { display: block; }
   body:has(.billing-print) .main-content { padding: 0; }
+  .billing-only-print { display: block; }
 }

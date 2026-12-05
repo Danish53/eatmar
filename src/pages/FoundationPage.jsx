@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, Headphones } from 'lucide-react'
+﻿import { Activity, ArrowLeft, Headphones } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import '../styles/foundation.css'
@@ -8,7 +8,7 @@ export default function FoundationPage({ item, account, denied = false, missing 
   const profile = item?.id === 'settings' && params.get('section') === 'profile'
   const comingSoon = !denied && !missing && Boolean(item?.planned)
   const ComingSoonIcon = item?.id === 'monitoring' ? Activity : Headphones
-  const title = denied ? 'Not authorised' : missing ? 'Page not found' : profile ? 'Profile settings' : item.label
+  const title = denied ? 'You do not have permission to view this page' : missing ? 'Page not found' : profile ? 'Profile settings' : item.label
   return <section className={denied ? 'foundation-denied tenants-view' : 'tenants-view'}>
     <PageHeader title={title} description={comingSoon ? 'A new workspace capability is on the way.' : item?.planned} actions={(denied || missing) && <Link className="tenant-secondary" to={account?.tenantId ? '/workspace/' + encodeURIComponent(account.tenantId) : '/dashboard'}>Back to workspace</Link>} />
     {comingSoon ? <section className="panel foundation-coming-soon" aria-labelledby="coming-soon-title">

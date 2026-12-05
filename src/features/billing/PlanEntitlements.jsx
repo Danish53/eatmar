@@ -1,25 +1,25 @@
-﻿import DataTable from '../../components/DataTable.jsx'
+import { Check } from 'lucide-react'
+import DataTable from '../../components/DataTable.jsx'
+import { entitlements } from './commercialModel.js'
 
-export const planEntitlements = [
-  ['Invoices', 'Send and receive', 'Send and receive'], ['FTA Reporting','View','View'],
-  ['Users & Roles','Up to 5 users','Up to 25 users'],
-  ['API Keys','2,000 calls/month','10,000 calls/month'],
-  ['Webhooks','Not included','Included'], ['ERP & SFTP','Not included','Separate agreement and approved specification required'],
-  ['Certificates','Included','Included'], ['Reports','Basic','Full'], ['Priority support','Standard support','Priority support'],
-].map(([name,starter,group])=>({id:name,name,starter,group}))
+export const planEntitlements = entitlements.filter(name => name !== 'Support SLA')
+export const productDecision = 'Webhooks and ERP & SFTP are Group-only — our product decision, not an MoF rule.'
+const restricted = ['Webhooks', 'ERP & SFTP']
 
-export function planFeatureAllowed(plan,feature) {
-  const row = planEntitlements.find(item=>item.name===feature)
-  const tier = { START:'starter', GROUP:'group' }[plan?.code]
-  return Boolean(row && tier && row[tier]!=='Not included')
+export function planFeatureAllowed(plan, feature) {
+  const name = feature === 'Reports & Support' ? 'Reports' : feature
+  if (!plan || !entitlements.includes(name)) return false
+  if (restricted.includes(name) && plan.code !== 'GROUP') return false
+  return ['START', 'GROUP'].includes(plan.code) || plan.features?.includes(name) === true
 }
 
-export default function PlanEntitlements() {
-  return <section>
-    <h3>Plan entitlements</h3>
-    <DataTable className="tenant-table" label="Plan entitlements" rows={planEntitlements} columns={[
-      {id:'name',label:'Module'}, {id:'starter',label:'Starter'}, {id:'group',label:'Group'},
-    ]} />
-    <p className="tenant-muted billing-usage-hint">At the API limit, API calls stop and portal invoices continue. SFTP requires a separate agreement.</p>
-  </section>
+export default function PlanEntitlements({ plans }) {
+  return <>
+    <DataTable className="tenant-table billing-table" label="Plan entitlements" rows={planEntitlements.map(name => ({ id: name, name }))} columns={[
+      { id: 'name', label: 'Module' },
+      ...plans.map(plan => ({ id: plan.id, label: plan.name, render: row => planFeatureAllowed(plan, row.name) ?
+        <span className="billing-entitlement-check" role="img" aria-label="Included"><Check size={17} aria-hidden="true" /></span> : <span aria-label="Not included">—</span> })),
+    ]} emptyMessage="No records yet" />
+    <p className="tenant-muted">{productDecision}</p>
+  </>
 }

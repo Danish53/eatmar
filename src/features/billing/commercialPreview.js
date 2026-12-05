@@ -1,4 +1,5 @@
-﻿import { readLocalTenantState } from '../tenants/localTenantState.js'
+﻿import { groupStatus, previewGroupsSnapshot } from '../tenants/groupMembership.js'
+import { readLocalTenantState } from '../tenants/localTenantState.js'
 import { previewSeats } from '../users/previewPeople.js'
 import { readPlatformPolicy } from '../users/platformPolicy.js'
 import { billingFixtures } from './commercialFixtures.js'
@@ -7,13 +8,25 @@ import { commercialSnapshot, endDate, tenantCommercial } from './commercialModel
 
 const storageKey = 'asp-billing-commercial-preview'
 
+function linkedBillingAccounts(data) {
+  return data.accounts.map(account => {
+    const groups = previewGroupsSnapshot()
+    const group = groups.find(row => !row.removed && groupStatus(row) === 'Active' && row.billParent && row.billingAccountId === account.id)
+    const groupAccount = account.model === 'Group Billing' && groups.some(row => row.parentId === account.tenantId)
+    const subscription = data.subscriptions.find(row => row.accountId === account.id && !['Suspended', 'Cancelled'].includes(row.status))
+    const parentPaid = data.plans.some(plan => plan.id === subscription?.planId && plan.code === 'GROUP')
+    if (group && parentPaid) return { ...account, entityIds: [group.parentId, ...group.memberIds] }
+    return groupAccount ? { ...account, entityIds: [account.tenantId] } : account
+  })
+}
+
 export function readCommercial() {
   const { billing } = readPlatformPolicy()
   const seats = Object.fromEntries(readLocalTenantState().map(row => [row.id, previewSeats(row.id)]))
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
     if (saved && ['plans','accounts','subscriptions','invoices','payments','usage','audit'].every(key => Array.isArray(saved[key]))) {
-      return commercialSnapshot({ ...saved, seats, usage: billingFixtures.usage, freeQuotas: billingFixtures.freeQuotas,
+      const current = commercialSnapshot({ ...saved, seats, usage: billingFixtures.usage, freeQuotas: billingFixtures.freeQuotas,
         plans: saved.plans.map(row => row.id === 'DEMO-PLAN-START' && row.overageRate == null ? { ...row, overageRate: billingFixtures.plans[0].overageRate } : row),
         invoices: saved.invoices.map(row => {
           const id = row.number ?? row.id
@@ -21,9 +34,11 @@ export function readCommercial() {
           return id === 'DEMO-BILL-002' && row.overageDocuments == null ? issued : { ...row, id }
         }),
         payments: saved.payments.map(row => ({ ...row, invoiceId: saved.invoices.find(invoice => invoice.id === row.invoiceId)?.number ?? row.invoiceId })) }, undefined, billing.graceDays)
+      return { ...current, accounts: linkedBillingAccounts(current) }
     }
   } catch { /* Reopen from the preview fixtures. */ }
-  return commercialSnapshot({ ...billingFixtures, seats }, undefined, billing.graceDays)
+  const current = commercialSnapshot({ ...billingFixtures, seats }, undefined, billing.graceDays)
+  return { ...current, accounts: linkedBillingAccounts(current) }
 }
 
 export function activatePreviewPlan(tenant, planId) {

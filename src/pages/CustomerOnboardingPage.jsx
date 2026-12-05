@@ -1,7 +1,10 @@
-import { previewFixtures } from '../app/previewMode.js'
+﻿import { previewFixtures } from '../app/previewMode.js'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState, PasswordInput } from '../components/FoundationUI.jsx'
+import { readCommercial } from '../features/billing/commercialPreview.js'
+import { tenantCommercial } from '../features/billing/commercialModel.js'
+import { createDemoMfaKey, InviteMfa, PasswordStrength, validInvitePassword, verifyDemoMfa } from '../features/users/InviteMfa.jsx'
 import logo from '../assets/logo.png'
 import OnboardingApplicationFields, { schema } from '../features/tenants/OnboardingApplicationFields.jsx'
 import { registerOnboarding, saveApplicationDraft, useLocalTenants } from '../features/tenants/localTenantState.js'
@@ -22,6 +25,7 @@ export default function CustomerOnboardingPage({ registration, help }) {
   if (registration) return <Portal><Registration key={inviteId ?? 'public'} inviteId={inviteId} tenant={tenants.find(({ invitation }) => invitation?.id === inviteId && inviteId)} /></Portal>
   const tenant = tenants.find(({ onboarding }) => onboarding?.id === applicationId)
   if (!tenant || sessionStorage.getItem('asp-customer-application') !== applicationId) return <Portal><PageState type="error" message="Open your registration or invitation to resume this application." /><Link to="/onboarding/register">Registration</Link></Portal>
+  if (tenant.invitation?.status === 'Accepted' && (tenant.grant?.status !== 'Active' || tenant.status !== 'Active' || tenantCommercial(readCommercial(), tenant.id).subscription?.status !== 'Active')) return <Portal><PageState message="Onboarding in progress — complete your EmaraTax appointment to activate your tenant." /></Portal>
   return <Portal><Application key={applicationId} tenant={tenant} tenants={tenants} /></Portal>
 }
 
@@ -30,6 +34,8 @@ function Registration({ inviteId, tenant }) {
   const navigate = useNavigate()
   const invite = tenant?.invitation
   const status = invite && invitationStatus(invite)
+  if (inviteId && status === 'Sent') return <InvitationAcceptance invite={invite} tenant={tenant} />
+  if (inviteId && status === 'Accepted') return <PageState message="Onboarding in progress — complete your EmaraTax appointment to activate your tenant." />
   if (inviteId && !['Sent','Accepted'].includes(status)) return <PageState type="error" message={'Invitation ' + (status?.toLowerCase() ?? 'unavailable') + '. Contact your ASP representative.'} />
 
   function submit(event) {
@@ -56,6 +62,54 @@ function Registration({ inviteId, tenant }) {
       <button className="tenant-primary">Continue onboarding</button>
     </form>
     <Link to="/account/sign-in">Sign in with an existing account</Link>
+  </section>
+}
+
+function InvitationAcceptance({ invite, tenant }) {
+  const [step, setStep] = useState(1)
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [setupKey, setSetupKey] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
+  async function next(event) {
+    event.preventDefault()
+    setError('')
+    if (step === 1) {
+      if (!validInvitePassword(password) || password !== confirmation) return
+      setSetupKey(createDemoMfaKey()); setPassword(''); setConfirmation(''); setStep(2)
+    } else if (step === 2) {
+      setBusy(true)
+      try {
+        if (!await verifyDemoMfa(setupKey, new FormData(event.currentTarget).get('code'))) throw new Error('Enter a valid authenticator code.')
+        setSetupKey(''); setStep(3)
+      } catch (failure) { setError(failure.message) }
+      finally { setBusy(false) }
+    } else {
+      try {
+        const id = registerOnboarding({ name: invite.name ?? tenant.name, email: invite.email, inviteId: invite.id })
+        sessionStorage.setItem('asp-customer-application', id)
+        navigate('/onboarding/application/' + id)
+      } catch (failure) { setError(failure.message) }
+    }
+  }
+  return <section className="panel customer-registration">
+    <PageHeader title="Accept invitation" description={tenant.name} />
+    <p className="tenant-muted">Test onboarding. Credentials are only used for this preview.</p>
+    <form className="tenant-form" onSubmit={next}>
+      {step === 1 && <><h2>Set your password</h2>
+        <PasswordInput name="password" label="Password" required minLength={8} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
+        <PasswordInput name="confirmation" label="Confirm password" required minLength={8} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+        <PasswordStrength password={password} />
+      </>}
+      {step === 2 && <><h2>Set up MFA</h2><InviteMfa setupKey={setupKey} email={invite.email} /></>}
+      {step === 3 && <p>MFA setup complete.</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button type="submit" className="tenant-primary" disabled={busy || step === 1 && (!validInvitePassword(password) || password !== confirmation)}>
+        {step === 3 ? 'Continue to your tenant portal' : step === 2 ? 'Verify code' : 'Continue'}
+      </button>
+    </form>
   </section>
 }
 

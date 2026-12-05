@@ -1,6 +1,5 @@
 ﻿import { Activity, Building2, Cable, CircleAlert, ClipboardList, Database, FileDown, FileText, FileUp, Gauge, Headphones, Landmark, Layers3, LayoutDashboard, Network, Search, Send, Settings, ShieldCheck, ShieldKeyhole, Users, Wallet } from 'lucide-react'
 
-import { supportReadRoles } from '../features/supportTickets.js'
 
 export const navigation = [
   { label: 'Workspace', items: [
@@ -60,7 +59,20 @@ export const navigation = [
 export const navigationItems = navigation.flatMap(({ items }) => items)
 export const routePath = (item) => item.path ?? '/operations/' + item.id
 export const navigationUrl = (item) => routePath(item) + (item.direction ? '?direction=' + item.direction : '')
-export const canOpen = (item, account) => !account || !item.permission || (item.id === 'support-tickets' ? !account.tenantId && (account.permissions?.includes(item.permission) || supportReadRoles.includes(account.role)) : Boolean(account.permissions?.includes(item.permission)))
+const platformAreas = {
+  Operations: ['ar-invoices', 'ap-invoices', 'fta-reporting', 'monitoring'],
+  Support: ['support-tickets'],
+  Billing: ['billing', 'billing-plans', 'billing-usage'],
+}
+export function canOpen(item, account) {
+  if (!account) return true
+  if (account.tenantId) return false
+  if (item.id === 'groups' && ['Operations', 'Support', 'Billing'].includes(account.role)) return true
+  if (item.permission === 'billing:view' && ['Operations', 'Support', 'Finance'].includes(account.role)) return true
+  if (account.role === 'Super Admin' || ['Auditor', 'Read-only Auditor'].includes(account.role)) return true
+  const modules = platformAreas[account.role]
+  return modules ? modules.includes(item.id) : !item.permission || Boolean(account.permissions?.includes(item.permission))
+}
 
 export function sectionPath(id) {
   const item = navigationItems.find((entry) => entry.id === id)

@@ -1,18 +1,48 @@
-﻿import { inviteDuration } from '../users/platformSettingsModel.js'
+﻿import { recordDemoChange } from '../users/demoAudit.js'
+import { invitationWindow, inviteValidity, isProspect, resendWaitMessage } from './tenantInvitation.js'
 import { readPlatformPolicy } from '../users/platformPolicy.js'
 import { previewFixtures } from '../../app/previewMode.js'
 import { approved, currentMembership, environments, gateBlocker, gates, gateStatuses, integrationMethods, groupRecords, production, readiness, taxProfile, verificationStatuses } from './readinessModel.js'
 import { useSyncExternalStore } from 'react'
 import { appointmentBlocker, emaraTaxSource, setupPending, invitationStatus, requiredDocuments, reviewable, submissionProblem } from './onboardingApplicationModel.js'
-import { juniperGroupMemberAdded, previewGrant, sampleTenants } from './tenantPreviewData.js'
+import { removeArchivedMembership } from './groupMembership.js'
+import { juniperGroupMemberAdded, sampleTenants } from './tenantPreviewData.js'
 import { eligibleParents, previewTargets, tenantDraftProblem, tenantTypes } from './tenantDirectoryModel.js'
 
 export const tenantBase = '/super-admin/tenants'
 export const tenantStatuses = ['Invited', 'In Onboarding', 'Pending Approval', 'Active', 'Suspended', 'Archived']
 const storageKey = 'asp-local-tenant-preview'
 const listeners = new Set()
+const inviteLifetime = () => inviteValidity(readPlatformPolicy())
 let tenants = readTenants()
-const inviteLifetime = () => inviteDuration(readPlatformPolicy())
+
+function withSampleInvites(rows) {
+  if (!previewFixtures) return rows
+  const key = 'asp-demo-invite-samples'
+  let samples = JSON.parse(sessionStorage.getItem(key) ?? '{}')
+  const now = Date.now()
+  for (const [id, age] of [['sample-tenant-11', 300], ['sample-tenant-08', 30]]) {
+    if (!samples[id]) {
+      const sent = now - age * 60_000
+      samples[id] = { id: crypto.randomUUID(), status: 'Sent', sentAt: new Date(sent).toISOString(), expiresAt: new Date(sent + inviteLifetime()).toISOString(), firstUserRoles: ['Tenant Admin'] }
+    }
+  }
+  sessionStorage.setItem(key, JSON.stringify(samples))
+  return rows.map(row => {
+    if (!samples[row.id] || row.invitation || row.onboarding) return row
+    const invitation = { ...samples[row.id], email: row.email }
+    return { ...row, status: 'Invited', stage: undefined, source: 'Invite', grant: undefined, grantStatus: undefined, tin: '', trn: '', participantId: '', legalEntityId: undefined,
+      invitation, invitationStatus: 'Pending', inviteExpiresAt: invitation.expiresAt, invoicesThisMonth: 0, quotaUsed: 0 }
+  })
+}
+
+function nextTenantNumber() {
+  const key = 'asp-tenant-number-sequence'
+  const storage = previewFixtures ? localStorage : sessionStorage
+  const next = 1 + Math.max(sampleTenants.length, Number(storage.getItem(key)) || 0, ...tenants.map(row => Number(row.tenantNumber?.split('-').at(-1)) || 0))
+  storage.setItem(key, String(next))
+  return 'TEN-' + String(next).padStart(3, '0')
+}
 
 function readTenants() {
   try { return readLocalTenantState() } catch { return [] }
@@ -28,12 +58,14 @@ export function readLocalTenantState() {
       localStorage.setItem(storageKey, prior)
       sessionStorage.removeItem(storageKey)
     }
+    let legacyNumber = Math.max(sampleTenants.length, ...data.map(row => Number(row.tenantNumber?.split('-').at(-1)) || 0))
     const migrated = data.map(tenant => {
       const sample = sampleTenants.find(row => row.id === tenant.id)
-      if (!sample) return tenant
-      const identity = sample.tin && tenant.trn === sample.trn ? { tin:tenant.tin || sample.tin, participantId:tenant.participantId || sample.participantId } : {}
-      return { ...sample, ...tenant, ...identity,
-        grant: tenant.grant ?? (tenant.status === 'Active' ? previewGrant(tenant.id, tenant.joinedAt ?? sample.joinedAt) : undefined),
+      if (!sample) return tenant.tenantNumber ? tenant : { ...tenant, tenantNumber: 'TEN-' + String(++legacyNumber).padStart(3, '0') }
+      const identity = sample.tin && !tenant.invitation ? { trn: sample.trn, tin: sample.tin, participantId: sample.participantId, source: sample.source, vatRegistered: sample.vatRegistered, ...(Number(tenant.identityVersion) < 1 || tenant.identityVersion == null ? { emirate: sample.emirate } : {}), identityVersion: 1 } : {}
+      const prospect = tenant.invitation && !tenant.grant ? { legalEntityId: tenant.legalEntityId, trn: tenant.trn ?? '', tin: tenant.tin ?? '', participantId: tenant.participantId ?? '' } : {}
+      return { ...sample, ...tenant, ...prospect, tenantNumber: tenant.tenantNumber ?? sample.tenantNumber, ...identity,
+        grant: tenant.grant ?? (tenant.invitation ? undefined : sample.grant),
         mandates: tenant.mandates ?? sample.mandates, smp: tenant.smp ?? sample.smp,
         taxVerification: tenant.taxVerification === 'Verified (sample)' ? 'Verified' : tenant.taxVerification ?? sample.taxVerification,
         profile: { ...sample.profile, ...tenant.profile },
@@ -44,7 +76,8 @@ export function readLocalTenantState() {
           ...sample.audit.filter(event => event.id === juniperGroupMemberAdded.id),
         ] }
     })
-    return previewFixtures ? [...migrated, ...sampleTenants.filter((sample) => !data.some(({ id }) => id === sample.id))] : data.filter(({ sample }) => !sample)
+    const removed = previewFixtures ? JSON.parse(localStorage.getItem('asp-preview-removed-invites') ?? '[]') : []
+    return previewFixtures ? withSampleInvites([...migrated, ...sampleTenants.filter(sample => !removed.some(event => event.tenantId === sample.id) && !data.some(({ id }) => id === sample.id))]) : data.filter(({ sample }) => !sample)
   } catch {
     throw new Error('Could not load onboarding activity from this browser.')
   }
@@ -93,20 +126,20 @@ function audit(tenant, action, before, after, reason, actor = 'Local Super Admin
   return [{ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, before, after, reason }, ...(tenant.audit ?? [])]
 }
 
-export function inviteLocalTenant({ businessName, businessEmail, expectedTin, contactName, type = tenantTypes[0], message }) {
+export function inviteLocalTenant({ businessName, businessEmail, expectedTin, contactName, type, message }) {
   if (!businessName || !businessEmail) throw new Error('Enter the business name and email.')
   if (expectedTin && !/^\d{10}$/.test(expectedTin)) throw new Error('Expected TIN must contain 10 digits.')
-  if (!tenantTypes.includes(type)) throw new Error('Select a tenant type.')
+  if (type && !tenantTypes.includes(type)) throw new Error('Select a tenant type.')
   const matches = tenants.filter((row) => !row.sample && [row.email, row.contactEmail, row.onboarding?.email].some((value) => value?.toLowerCase() === businessEmail.toLowerCase()))
   if (matches.length > 1) throw new Error('This email matches multiple tenant records.')
   const existing = matches[0]
   if (existing?.invitation && ['Sent', 'Accepted'].includes(invitationStatus(existing.invitation))) throw new Error('An active invitation already exists.')
   if (existing?.status === 'Invited' && !existing.invitation && isActiveTenantInvite(existing)) throw new Error('An active invitation already exists.')
   if (existing && (['Archived', 'Suspended'].includes(existing.status) || existing.grant?.status === 'Revoked')) throw new Error('This tenant cannot receive an onboarding invitation.')
-  if (existing && type !== (existing.type ?? 'Parent Company')) throw new Error('Select the existing tenant relationship.')
+  if (existing && type && type !== (existing.type ?? 'Parent Company')) throw new Error('Select the existing tenant relationship.')
   const now = new Date().toISOString()
-  const invitation = { id: crypto.randomUUID(), status: 'Sent', email: businessEmail, name: contactName, message, sentAt: now, expiresAt: new Date(Date.now() + inviteLifetime()).toISOString() }
-  const row = existing ?? { id: crypto.randomUUID(), name: businessName, type, parentId: '', profile: { contactName, email: businessEmail }, email: businessEmail, contactEmail: businessEmail, expectedTin, status: 'Invited', invitationStatus: 'Pending', source: 'Invite', joinedAt: now, audit: [], users: [], invoiceRecords: [], certificates: [] }
+  const invitation = { id: crypto.randomUUID(), status: 'Sent', email: businessEmail, name: contactName, message, firstUserRoles: ['Tenant Admin'], sentAt: now, expiresAt: new Date(Date.now() + inviteLifetime()).toISOString() }
+  const row = existing ?? { id: crypto.randomUUID(), tenantNumber: nextTenantNumber(), name: businessName, type, parentId: '', profile: { contactName, email: businessEmail }, email: businessEmail, contactEmail: businessEmail, expectedTin, status: 'Invited', invitationStatus: 'Pending', source: 'Invite', joinedAt: now, invoicesThisMonth: 0, quotaUsed: 0, audit: [], users: [], invoiceRecords: [], certificates: [] }
   const next = { ...row, invitation, inviteExpiresAt: invitation.expiresAt, audit: audit(row, 'Invitation recorded', null, 'Sent') }
   commit(existing ? tenants.map((item) => item.id === row.id ? next : item) : [next, ...tenants])
 }
@@ -115,15 +148,18 @@ export function changeLocalTenant(id, action, values) {
   const tenant = tenants.find((row) => row.id === id)
   if (!tenant) throw new Error('Tenant not found.')
   if (tenant.grant?.status === 'Revoked') throw new Error('This tenant is disconnected.')
-  if (tenant.invitation && ['resend', 'revoke-invite'].includes(action)) return manageOnboardingInvitation(tenant.invitation.id, action === 'resend' ? 'Resend' : 'Revoke', values?.reason)
+  if (action === 'resend') return reissueInvitation(tenant, values?.actor)
+  if (action === 'revoke-invite') return revokeInvitation(tenant, values?.actor, values?.reason)
   const changes = {}
-  if (['revoke-invite', 'status', 'approve', 'grant', 'remove-user', 'delete-location', 'delete-branch', 'delete-invite', 'edit-user'].includes(action) && !values?.reason?.trim()) throw new Error('Enter a reason.')
+  if (['status', 'approve', 'grant', 'remove-user', 'delete-location', 'delete-branch', 'delete-invite', 'edit-user'].includes(action) && !values?.reason?.trim()) throw new Error('Enter a reason.')
   if (action === 'delete-invite') {
-    if (tenant.status !== 'Invited' || tenant.grant || tenant.grantStatus || tenant.legalEntityId || tenant.tin || tenant.trn || tenant.participantId || tenant.invoiceRecords?.length || tenant.invoices || tenant.invoicesThisMonth || tenant.quotaUsed) throw new Error('Only an invited prospect without a grant can be removed.')
+    if (!isProspect(tenant)) throw new Error('Only an invited prospect without a grant can be removed.')
     const key = 'asp-preview-removed-invites'
     const events = JSON.parse(localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? '[]')
-    localStorage.setItem(key, JSON.stringify([{ ...audit(tenant, 'Invitation removed', tenant.status, 'Removed', values.reason)[0], tenantId: id, target: tenant.name }, ...events]))
+    const event = { ...audit(tenant, 'Invitation removed', tenant.status, 'Removed', values.reason, values.actor)[0], tenantId: id, target: tenant.name, resourceId: id }
+    localStorage.setItem(key, JSON.stringify([event, ...events]))
     commit(tenants.filter((row) => row.id !== id))
+    recordDemoChange(event, 'Tenant', tenant.name)
     return
   } else if (action === 'delete-branch') {
     const branches = tenant.branches ?? []
@@ -132,9 +168,6 @@ export function changeLocalTenant(id, action, values) {
     if ((tenant.invoiceRecords ?? []).some((row) => row.branchId === values.branchId || row.unitId === values.branchId || row.branch === branch.name)) throw new Error('Cannot delete — invoices exist for this branch')
     changes.branches = branches.filter((row) => row !== branch)
     changes.audit = audit(tenant, 'Branch removed', branch.name, null, values.reason)
-  } else if (action === 'revoke-invite') {
-    if (tenant.status !== 'Invited' || Date.now() >= inviteExpiry(tenant)) throw new Error('This invitation is no longer active.')
-    Object.assign(changes, { status: 'Archived', invitationStatus: 'Revoked', audit: audit(tenant, 'Invitation revoked', 'Invited', 'Revoked', values.reason, values.actor) })
   } else if (action === 'correct' || action === 'profile') {
     changes.profile = { ...tenant.profile, ...values.profile }
     if (action === 'correct') changes.emirate = values.profile.emirate
@@ -153,6 +186,19 @@ export function changeLocalTenant(id, action, values) {
     const record = { ...values, id: crypto.randomUUID(), uploaded: new Date().toISOString(), verification: 'Pending Verification' }
     changes.documents = [...(tenant.documents ?? []), record]
     changes.audit = audit(tenant, 'Document metadata recorded', null, values.name)
+  } else if (action === 'edit-document' || action === 'delete-document') {
+    const documents = tenant.documents ?? []
+    const document = documents.find((row, index) => (row.id ?? 'legacy-document-' + index) === values.documentId)
+    if (!document) throw new Error('Document not found.')
+    if (action === 'delete-document') {
+      changes.documents = documents.filter(row => row !== document)
+      changes.audit = audit(tenant, 'Document removed', document.name, null)
+    } else {
+      if (!values.name?.trim()) throw new Error('Enter the document name.')
+      const updated = { ...document, name: values.name, expiry: values.expiry, expires: undefined, expiresAt: undefined }
+      changes.documents = documents.map(row => row === document ? updated : row)
+      changes.audit = audit(tenant, 'Document updated', { name: document.name, expiry: document.expiresAt ?? document.expires ?? document.expiry }, { name: updated.name, expiry: updated.expiry })
+    }
   } else if (action === 'branch') {
     changes.branches = [...(tenant.branches ?? []), { id: crypto.randomUUID(), name: values.name, location: values.location }]
     changes.audit = audit(tenant, 'Branch added', null, values.name)
@@ -175,7 +221,7 @@ export function changeLocalTenant(id, action, values) {
     const lastAdmin = user.role === 'Super Admin' && tenant.users.filter((entry) => entry.role === 'Super Admin' && entry.status === 'Active').length <= 1
     if (lastAdmin && (action === 'remove-user' || (action === 'edit-user' && (values.role !== user.role || (values.expiry ?? '') !== (user.expiry ?? ''))))) throw new Error('The last Super Admin is protected.')
     if (action === 'edit-user') {
-      if (!values.role || (values.role !== user.role && !['Tenant Admin', 'AR Accountant', 'AP Accountant', 'Finance Manager', 'Viewer / Auditor'].includes(values.role))) throw new Error('Select an eligible tenant role.')
+      if (!values.role || (values.role !== user.role && !['Tenant Admin', 'Invoice Creator', 'Invoice Approver', 'Accounts Payable', 'Viewer'].includes(values.role))) throw new Error('Select an eligible tenant role.')
       const updated = { ...user, role: values.role, expiry: values.expiry }
       changes.users = tenant.users.map((entry) => entry === user ? updated : entry)
       changes.audit = audit(tenant, 'User access updated', { role: user.role, expiry: user.expiry }, { role: updated.role, expiry: updated.expiry }, values.reason)
@@ -190,10 +236,6 @@ export function changeLocalTenant(id, action, values) {
     changes.onboardingProgress = 0
     changes.status = 'In Onboarding'
     changes.audit = audit(tenant, 'Re-authorization started', 'Revoked', 'Pending')
-  } else if (action === 'resend') {
-    if (!invitePending(tenant)) throw new Error('This invitation is no longer pending.')
-    changes.inviteExpiresAt = new Date(Date.now() + inviteLifetime()).toISOString()
-    changes.audit = audit(tenant, 'Invitation resend recorded', tenant.status, tenant.status)
   } else if (action === 'status' || action === 'approve') {
     if (values.status === 'Active' && tenant.status === 'Suspended' && tenant.phase4?.decision && readiness(tenant,groupRecords(tenants)).remaining.length) throw new Error('Reverify the affected go-live gates before reactivation.')
     if (action === 'status' && !previewTargets(tenant).includes(values.status)) throw new Error('Select an available status.')
@@ -202,10 +244,7 @@ export function changeLocalTenant(id, action, values) {
     changes.status = next
     if (next === 'Active') {
       changes.stage = 'Complete'
-      if (!tenant.grant) {
-        if (!tenant.sample) throw new Error('Waiting for the EmaraTax appointment and grant.')
-        changes.grant = previewGrant(tenant.id, new Date().toISOString())
-      }
+      if (!tenant.grant) throw new Error('Waiting for the EmaraTax appointment and grant.')
       if (tenant.grant && tenant.grant.status !== 'Active') throw new Error('An active grant is required to approve this tenant.')
     }
     changes.audit = audit(tenant, action === 'approve' ? 'Activation approved' : 'Status changed', tenant.status, changes.status, values.reason, values.actor)
@@ -222,6 +261,7 @@ export function changeLocalTenant(id, action, values) {
     changes.audit = audit(tenant, 'Local FTA retry recorded', 'Failed', 'Pending', values.reason)
   }
   commit(tenants.map((row) => row.id === id ? { ...row, ...changes, updatedAt: new Date().toISOString() } : row))
+  if (changes.status === 'Archived' && previewFixtures) removeArchivedMembership(tenant, values?.reason, values?.actor)
 }
 
 export function saveLocalOnboarding(id, step, values) {
@@ -266,7 +306,7 @@ export function registerOnboarding({ name, email, inviteId, referral }) {
   if (!name.trim() || !email.trim()) throw new Error('Enter your name and business email.')
   const normalized = email.trim().toLowerCase()
   const invited = inviteId && tenants.find(({ invitation }) => invitation?.id === inviteId)
-  if (inviteId && (!invited || !['Sent', 'Accepted'].includes(invitationStatus(invited.invitation)) || invited.invitation.email.toLowerCase() !== normalized)) throw new Error('This invitation is unavailable.')
+  if (inviteId && (!invited || invitationStatus(invited.invitation) !== 'Sent' || invited.invitation.email.toLowerCase() !== normalized)) throw new Error('This invitation is unavailable.')
   const matches = tenants.filter((row) => !row.sample && [row.email, row.contactEmail, row.onboarding?.email].some((value) => value?.toLowerCase() === normalized))
   if (!invited && matches.length > 1) throw new Error('This email matches multiple tenants. Contact support.')
   const existing = invited || matches[0]
@@ -287,7 +327,7 @@ export function registerOnboarding({ name, email, inviteId, referral }) {
       draft: { ...application.draft, company: { ...application.draft.company, name: application.draft.company?.name || name } },
       events: [{ id: crypto.randomUUID(), at: now, actor: 'Preview Super Admin', action: 'EmaraTax appointment evidence recorded', reason: referral.reference.trim() }, ...application.events] }
   }
-  const invitation = invited ? { ...tenant.invitation, status: 'Accepted' } : tenant.invitation
+  const invitation = invited ? { ...tenant.invitation, status: 'Accepted', acceptedAt: now, firstUserRoles: ['Tenant Admin'] } : tenant.invitation
   const next = { ...tenant, invitation, onboarding: application, ...(invited ? { invitationStatus: 'Converted' } : {}), ...(tenant.status === 'Invited' ? { status: 'In Onboarding' } : {}) }
   commit(existing ? tenants.map((row) => row.id === tenant.id ? next : row) : [next, ...tenants])
   return application.id
@@ -368,14 +408,34 @@ export function reviewApplication(id, action, { reason = '', agreement = '', con
   })
 }
 
+function reissueInvitation(tenant, actor = 'Preview Super Admin') {
+  const now = Date.now()
+  const window = invitationWindow(tenant, now)
+  if (window.cooling) throw new Error(resendWaitMessage)
+  if (tenant.status !== 'Invited' || !window.replaceable || tenant.invitation?.status === 'Accepted') throw new Error('Only an expired or revoked invitation can be resent.')
+  const email = tenant.invitation?.email ?? tenant.contactEmail ?? tenant.email
+  if (!email) throw new Error('This invitation has no business email.')
+  const sentAt = new Date(now).toISOString()
+  const invitation = { ...tenant.invitation, id: crypto.randomUUID(), email, status: 'Sent', sentAt,
+    lastResentAt: sentAt, expiresAt: new Date(now + inviteLifetime()).toISOString(), firstUserRoles: tenant.invitation?.firstUserRoles ?? ['Tenant Admin'] }
+  const events = audit(tenant, 'Invitation resend recorded', { 'Link sent at': tenant.invitation?.sentAt }, { 'Link sent at': sentAt, email }, 'Invite resent to ' + email + ' by ' + actor, actor)
+  commit(tenants.map(row => row.id === tenant.id ? { ...row, invitation, invitationStatus: 'Pending', inviteExpiresAt: invitation.expiresAt, audit: events } : row))
+}
+
+function revokeInvitation(tenant, actor = 'Preview Super Admin', reason = '') {
+  const window = invitationWindow(tenant)
+  if (tenant.status !== 'Invited' || window.revoked || tenant.invitation?.status === 'Accepted') throw new Error('This invitation cannot be revoked.')
+  const invitation = tenant.invitation ? { ...tenant.invitation, status: 'Revoked' } : undefined
+  const events = audit(tenant, 'Invitation revoked', window.expired ? 'Expired' : 'Sent', 'Revoked', reason, actor)
+  commit(tenants.map(row => row.id === tenant.id ? { ...row, invitation, invitationStatus: 'Revoked', audit: events } : row))
+}
+
 export function manageOnboardingInvitation(id, action, reason = '') {
   const tenant = tenants.find((row) => row.invitation?.id === id)
   if (!tenant) throw new Error('Invitation not found.')
-  const status = invitationStatus(tenant.invitation)
-  if (!['Resend', 'Revoke'].includes(action) || !['Sent', 'Expired'].includes(status) || (action === 'Revoke' && !reason.trim())) throw new Error('This invitation needs an eligible status and a reason for revocation.')
-  const now = new Date().toISOString()
-  const invitation = action === 'Revoke' ? { ...tenant.invitation, status: 'Revoked' } : { ...tenant.invitation, status: 'Sent', sentAt: now, expiresAt: new Date(Date.now() + inviteLifetime()).toISOString() }
-  commit(tenants.map((row) => row.id === tenant.id ? { ...row, invitation, inviteExpiresAt: invitation.expiresAt, ...(action === 'Revoke' && row.status === 'Invited' ? { status: 'Archived', invitationStatus: 'Revoked' } : {}), audit: audit(row, 'Invitation ' + (action === 'Revoke' ? 'revoked' : 'resend recorded'), status, invitation.status, reason) } : row))
+  if (action === 'Resend') return reissueInvitation(tenant)
+  if (action === 'Revoke') return revokeInvitation(tenant, undefined, reason)
+  throw new Error('Unsupported invitation action.')
 }
 
 export function updatePhase4(id, action, input) {

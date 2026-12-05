@@ -3,7 +3,7 @@ export const integrationApi = 'integrations'
 export const connectorTypes = [['erp', 'ERP & SFTP'], ['key', 'API Key'], ['webhook', 'Webhook']]
 export const integrationTabs = [['all', 'All'], ['erp', 'ERP & SFTP'], ['key', 'API Keys'], ['webhook', 'Webhooks']]
 export const webhookEvents = ['Invoice sent', 'Invoice delivered', 'Invoice rejected', 'FTA reported', 'Payment overdue']
-export const keyScopes = ['Send invoices', 'Receive invoices', 'Read invoices']
+export const keyScopes = ['Read invoices', 'Write invoices', 'Read tenants', 'Manage integrations']
 export const connectorStatuses = ['Draft', 'Testing', 'Connected', 'Failed', 'Disconnected']
 export const typeLabel = type => connectorTypes.find(([id]) => id === type)?.[1] ?? '—'
 export const connectorUrl = id => integrationPath + '/' + encodeURIComponent(id)

@@ -2,17 +2,24 @@
 import { Eye, Plus } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import DataTable from '../../components/DataTable.jsx'
+import { billingUrl, tenantCommercial } from '../billing/commercialModel.js'
+import { readCommercial } from '../billing/commercialPreview.js'
+import { previewSeats } from './previewPeople.js'
 import { PageHeader } from '../../components/FoundationUI.jsx'
 import { AccessSearch, AccessTabs } from './AccessControls.jsx'
 import { userRequest } from './api.js'
 import { usePlatformPolicy } from './platformPolicy.js'
 import { useUserData } from './useUserData.js'
+import { formatTenantDate } from '../tenants/model.js'
+import { UserDetail } from './UserDetail.jsx'
 import { UserDialog, userDate, userScope } from './UserAdminControls.jsx'
 import { isTenantPreview } from '../tenants/tenantFlowData.js'
 import TenantPill from '../tenants/TenantPill.jsx'
 
 const tabs = [['users', 'All Users'], ['invitations', 'Invitations']]
 const types = ['Platform Super Admin', 'Platform Staff', 'Tenant Admin', 'Tenant User']
+const platformRoleNames = ['Super Admin', 'Operations', 'Support', 'Billing', 'Auditor', 'Read-only Auditor']
+const tenantRoleNames = ['Tenant Admin', 'Invoice Creator', 'Invoice Approver', 'Accounts Payable', 'Viewer']
 const statusOptions = [['Active', 'Active'], ['Invited', 'Pending invitation'], ['Suspended', 'Suspended'], ['Expired', 'Expired']]
 const column = (id, label, render) => ({ id, label, render })
 export const userDetailUrl = row => '/operations/users/' + encodeURIComponent(row.id) + userScope(row.tenantId)
@@ -20,7 +27,7 @@ export const userDetailUrl = row => '/operations/users/' + encodeURIComponent(ro
 function InviteUser({ organizations, tenantId, close, saved }) {
   const navigate = useNavigate()
   const { security } = usePlatformPolicy()
-  const [scope, setScope] = useState(tenantId ?? '')
+  const scope = tenantId ?? ''
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmation, setConfirmation] = useState(false)
@@ -46,12 +53,9 @@ function InviteUser({ organizations, tenantId, close, saved }) {
   return <UserDialog className="tenant-invite-dialog" title="Invite User" showClose close={close} busy={busy} error={failure || error} submit={submit} label={confirmation ? 'Invite anyway' : 'Send Invitation'} submitDisabled={!data?.capabilities?.invite}>
     <label>Name<input name="name" required maxLength={120} /></label>
     <label>Email<input name="email" type="email" required maxLength={254} onChange={() => setConfirmation(false)} /></label>
-    <label>Scope<select value={scope} disabled={Boolean(tenantId)} onChange={event => { setScope(event.target.value); setConfirmation(false) }}>
-      {!tenantId && <option value="">Platform-wide</option>}
-      {organizations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-    </select></label>
-    <label>Role<select name="role" key={path} required defaultValue="" onChange={() => setConfirmation(false)}><option value="">Select role</option>{(data?.roles ?? []).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
-    <label>Expiry date<input type="date" name="expiry" /></label>
+    <label>Scope<input readOnly value={tenantId ? organizations.find(row => row.id === tenantId)?.name ?? tenantId : 'Platform'} /></label>
+    <label>Role<select name="role" key={path} required defaultValue="" onChange={() => setConfirmation(false)}><option value="">Select role</option>{(data?.roles ?? []).filter(role => (scope ? tenantRoleNames : platformRoleNames).includes(role.name)).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
+    {!tenantId && <label>Message (optional)<textarea name="message" rows={2} maxLength={1000} /></label>}
     {confirmation && <p className="status-warning" role="alert">This tenant already has a Tenant Admin. Invite anyway?</p>}
     <p className="tenant-muted">The invitation link is valid for {security.inviteHours} {security.inviteHours === 1 ? 'hour' : 'hours'}.</p>
   </UserDialog>
@@ -62,10 +66,11 @@ function csvCell(value) {
   return '"' + (/^[\s]*[=+@\-]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"'
 }
 
-export default function UserDirectory({ tenant }) {
+export default function UserDirectory({ tenant, openInvite = false }) {
   const [params, setParams] = useSearchParams()
   const [revision, refresh] = useState(0)
-  const [inviting, setInviting] = useState(false)
+  const [inviting, setInviting] = useState(openInvite)
+  const [selectedUser, setSelectedUser] = useState(null)
   const [filters, showFilters] = useState(false)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState('')
@@ -105,13 +110,13 @@ export default function UserDirectory({ tenant }) {
     <option value="">All</option>{options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
   </select></label>
   const action = (row, type) => <Link to={userDetailUrl(row)} state={{ directory: back, invitationAction: type }}>{type === 'resend-invitation' ? 'Resend Invite' : 'Revoke'}</Link>
-  const eye = column('actions', 'Actions', row => <Link className="tenant-row-action" to={userDetailUrl(row)} title="View" aria-label={'View ' + row.name} state={{ directory: back }}><Eye size={15} aria-hidden="true" /></Link>)
+  const eye = column('actions', 'Actions', row => tenant ? <button type="button" className="tenant-row-action" title="View" aria-label={'View ' + row.name} onClick={() => setSelectedUser(row)}><Eye size={15} aria-hidden="true" /></button> : <Link className="tenant-row-action" to={userDetailUrl(row)} title="View" aria-label={'View ' + row.name} state={{ directory: back }}><Eye size={15} aria-hidden="true" /></Link>)
   const role = column('role', tenant ? 'Role' : 'Assigned Role', row => row.role ?? '—')
   const status = column('status', tenant ? 'Status' : 'Account Status', row => <TenantPill value={row.status === 'Invited' ? 'Pending invitation' : row.status === 'Deactivated' ? 'Suspended' : row.status} />)
-  const mfa = column('mfa', 'MFA', row => <>{row.mfa ?? 'Off'}{!row.tenantId && row.mfa !== 'On' && <p className="form-error">MFA required</p>}</>)
-  const lastLogin = column('lastLogin', 'Last Login', row => userDate(row.lastLogin))
+  const mfa = column('mfa', 'MFA', row => tenant ? <TenantPill value={row.mfa ?? 'Off'} /> : <>{row.mfa ?? 'Off'}{!row.tenantId && row.mfa !== 'On' && <p className="form-error">MFA required</p>}</>)
+  const lastLogin = column('lastLogin', 'Last Login', row => tenant ? formatTenantDate(row.lastLogin) : userDate(row.lastLogin))
   const expiry = column('expiry', 'Expiry Date', row => row.expiry || '—')
-  const columns = tenant ? [column('name', 'User'), column('email', 'Email'), role, status, mfa, lastLogin, expiry, eye]
+  const columns = tenant ? [column('name', 'Name'), column('email', 'Email'), role, status, mfa, lastLogin, expiry, { ...eye, className: 'tenant-detail-action-cell' }]
     : invitations ? [
       column('name', 'Invitee'), column('email', 'Email'), column('userType', 'User Type'), role,
       column('invitationStatus', 'Status', row => <TenantPill value={row.invitationStatus} />),
@@ -153,9 +158,14 @@ export default function UserDirectory({ tenant }) {
     finally { setExporting(false) }
   }
 
-  const invite = data?.capabilities?.invite && <button type="button" className="tenant-primary" onClick={() => setInviting(true)}><Plus size={15} aria-hidden="true" /> Invite User</button>
+  const previewBilling = tenant && isTenantPreview() ? tenantCommercial(readCommercial(), tenant.id) : null
+  const seatLimit = previewBilling?.plan?.users ?? data?.seatLimit
+  const seats = previewBilling ? previewSeats(tenant.id) : data?.seatsUsed
+  const limitReached = Number.isFinite(seatLimit) && seats >= seatLimit
+  const invite = limitReached ? <><button type="button" className="tenant-secondary" disabled>User limit reached ({seats}/{seatLimit})</button><Link to={billingUrl('billing-plans')}>View plans</Link></>
+    : data?.capabilities?.invite && <button type="button" className="tenant-primary" onClick={() => setInviting(true)}><Plus size={15} aria-hidden="true" /> {tenant ? 'Invite' : 'Invite User'}</button>
   return <div className={tenant ? 'tenants-view' : 'tenants-view tenant-directory super-tenants'}>
-    {tenant ? <div className="phase-tenant-toolbar"><div /><div className="tenant-actions">{invite}</div></div> :
+    {tenant ? <div className="phase-tenant-toolbar"><span className="tenant-status tenant-detail-seat-count">Users {seats ?? '—'}/{seatLimit ?? '—'}</span><div className="tenant-actions">{invite}</div></div> :
       <PageHeader title="User Management" actions={<div className="tenant-actions">
         {invite}
         <button type="button" className="tenant-secondary" disabled={!data || exporting} onClick={exportUsers}>Export Users</button>
@@ -177,14 +187,15 @@ export default function UserDirectory({ tenant }) {
       {!data && !error && <p className="tenant-muted" role="status">Loading users…</p>}
       {data && <div aria-busy={Boolean(loading)}>
         <DataTable className="tenant-table" label={tenant ? 'Tenant users' : invitations ? 'Invitations' : 'All Users'} columns={columns} rows={rows}
-          emptyMessage={tenant && !params.get('q') && !params.get('status') ? 'No users found — invite the first user for this tenant.' : 'No records yet'} />
+          emptyMessage={tenant && !params.get('q') && !params.get('status') ? <div className="tenant-detail-empty"><p>{"No users yet — invite the tenant's first user."}</p>{!limitReached && data.capabilities?.invite && <button type="button" className="tenant-secondary" onClick={() => setInviting(true)}>Invite User</button>}</div> : 'No records yet'} />
         <footer className="tenant-pagination"><span>{data.total} records · Page {data.page} of {data.pages}</span><div>
           <button type="button" disabled={loading || data.page === 1} onClick={() => change('page', data.page - 1)}>Previous</button>
           <button type="button" disabled={loading || data.page === data.pages} onClick={() => change('page', data.page + 1)}>Next</button>
         </div></footer>
       </div>}
     </section>
-    {inviting && <InviteUser tenantId={tenant?.id} organizations={tenant ? [tenant] : (data?.organizations ?? []).filter(row => row.status !== 'Archived')} close={() => setInviting(false)}
+    {selectedUser && <UserDialog title={selectedUser.name} className="tenant-detail-user-drawer" close={() => setSelectedUser(null)} showClose hideSubmit hideCancel><UserDetail id={selectedUser.id} tenant={tenant.id} embedded /></UserDialog>}
+    {inviting && !limitReached && data?.capabilities?.invite && <InviteUser tenantId={tenant?.id} organizations={tenant ? [tenant] : (data?.organizations ?? []).filter(row => row.status !== 'Archived')} close={() => setInviting(false)}
       saved={() => { setInviting(false); setNotice('Invitation issued.'); refresh(value => value + 1) }} />}
   </div>
 }

@@ -1,0 +1,4 @@
+﻿.api-key-actions { flex-wrap: nowrap; }
+.api-credential { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.api-credential input { min-width: 0; width: 100%; }
+

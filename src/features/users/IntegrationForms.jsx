@@ -54,7 +54,7 @@ export function IntegrationForm({ initialType, tenants, existing, available, clo
     busy={busy} error={error} close={close} submit={submit} submitDisabled={!available || !type || !tenantId}>
     {!available && <p className="status-warning">Frontend preview. Saving requires a connected backend.</p>}
     {!existing && !initialType && <label>Type<select required value={type ?? ''} onChange={event => { setType(event.target.value); setError('') }}>
-      <option value="">Select type</option>{connectorTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      <option value="">Select type</option>{connectorTypes.filter(([value]) => value !== 'key').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>}
     {type === 'erp' && <label>Tenant<select value={tenantId} onChange={event => { setTenant(event.target.value); setFolder(''); setError('') }} disabled={Boolean(existing)} required>
       <option value="">Select tenant</option>{tenants.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
@@ -79,7 +79,7 @@ export function IntegrationForm({ initialType, tenants, existing, available, clo
       <fieldset><legend>Scope</legend>{keyScopes.map(value => <label className="tenant-check" key={value}>
         <input type="checkbox" name="scopes" value={value} defaultChecked={value === 'Read invoices'} /> {value}
       </label>)}</fieldset>
-      {select('Expiry', 'expiry', [['30d','30 days'], ['90d','90 days'], ['1y','1 year'], ['none','No expiry']], '90d')}
+      {select('Expiry', 'expiry', [['30d','30 days'], ['90d','90 days'], ['1y','1 year']], '90d')}
     </>}
     {type === 'webhook' && <>
       <label>URL<input name="url" type="url" required defaultValue={existing?.url ?? ''} maxLength={2048} /></label>

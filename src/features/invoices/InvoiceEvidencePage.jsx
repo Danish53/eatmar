@@ -1,225 +1,268 @@
-﻿import { previewFixtures } from '../../app/previewMode.js'
-import { useState } from 'react'
-import { AlertTriangle, ArrowLeft } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+﻿import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Check, Circle, CircleDot, Eye, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import DataTable from '../../components/DataTable.jsx'
-import { PageHeader, PageState } from '../../components/FoundationUI.jsx'
+import { CopyValue, DetailCard, DetailFacts } from '../tenants/TenantDetailCards.jsx'
+import TenantPill from '../tenants/TenantPill.jsx'
 import { UserDialog } from '../users/UserAdminControls.jsx'
-import AuditTable from '../users/AuditTable.jsx'
-import { demoAuditRows } from '../users/demoAudit.js'
-import FtaReportingDetails from './FtaReportingDetails.jsx'
-import { ftaRetryAllowed } from './ftaModel.js'
-import { canInspect, datePart, ftaIncomplete, labels, list, mask, normalized, text } from './invoiceMonitoring.js'
-import { invoiceTrackingHistory, invoiceTrackingStages } from './invoiceTracking.js'
+import { auditTime } from '../users/auditModel.js'
+import { ftaRetryAllowed, tddEvidence } from './ftaModel.js'
+import { canInspect, ftaIncomplete, list, mask, normalized, text } from './invoiceMonitoring.js'
+import { documentLabels, downloadEvidence, encodeCsv, invoiceDate, invoiceMoney, invoiceStatus, tenantInvoicePath, transportStatus } from './invoicePresentation.js'
 
-const tabs = [
-  ['summary','Summary'], ['parties','Supplier / Buyer'], ['entity','Legal Entity & Branch'], ['lines','Line Items & Tax'],
-  ['xml','Original XML'], ['validation','Validation Results'], ['transport','Peppol & Transport'], ['fta','FTA Reporting'],
-  ['logs','Integration / API Logs'], ['retries','Retry History'], ['audit','Audit Timeline'],
-]
-const field = (record, definitions) => definitions.map(([key,label]) => [label,text(record?.[key])])
-function Facts({ items }) {
-  return <dl className="tenant-facts invoice-evidence-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value === '' || value == null ? 'Unavailable' : value}</dd></div>)}</dl>
-}
-export function StatusBadge({ value }) {
-  const positive = ['delivered','received','confirmed','acknowledged','passed'].includes(normalized(value))
-  const negative = ['failed','rejected','quarantined','ambiguous','unresolved','exception'].includes(normalized(value))
-  const pending = ['pending','submitted','queued','retry pending','processing','needs review'].includes(normalized(value))
-  return <span className={'invoice-badge is-' + (negative ? 'negative' : positive ? 'positive' : pending ? 'pending' : 'neutral')}>{text(value) || 'Unavailable'}</span>
-}
-export function InvoiceAttention({ row }) {
-  if (row.unresolved) return <p className="invoice-warning is-error"><AlertTriangle size={15} aria-hidden="true" /> Receiving entity unresolved. Review the routing exception.</p>
-  if (ftaIncomplete(row)) return <p className="invoice-warning"><AlertTriangle size={15} aria-hidden="true" /> Invoice incomplete — FTA reporting pending</p>
-  return null
-}
-function EvidenceTable({ records, columns, label, empty }) {
-  return <DataTable label={label} className="tenant-table invoice-evidence-table" emptyMessage={empty}
-    rows={list(records).map((row,index)=>({ ...row,id:row.id ?? index }))}
-    columns={columns.map(([id, label, render])=>({ id,label,render:render ?? ((row)=>text(row[id]) || '—') }))} />
-}
-const lineColumns = [['number','Line'], ['description','Description'], ['reference','Item reference'], ['quantity','Quantity'], ['unit','Unit'], ['unitPrice','Unit price'], ['discount','Discount'], ['taxCategory','Tax category'], ['taxRate','Tax rate (%)'], ['taxAmount','Tax'], ['netAmount','Net'], ['grossAmount','Gross']]
-const eventColumns = [['name','Event'],['at','Date and time'],['actor','Actor / System'],['result','Result'],['reference','Reference'],['safeDetails','Details']]
-const retryColumns = [['attempt','Attempt'],['originalTransactionRef','Original transaction'],['reference','Retry reference'],['reason','Reason'],['actor','Triggered by'],['at','Date and time'],['result','Result'],['safeDetails','Error details']]
-
-function Events({ events }) {
-  const rows = list(events).slice().sort((a,b)=>(Date.parse(text(a.at)) || 0) - (Date.parse(text(b.at)) || 0))
-  if (!rows.length) return <PageState message="No event evidence is available." />
-  return <ol className="invoice-timeline">{rows.map((event,index)=><li key={index}>
-    <span className="invoice-event-icon" aria-hidden="true">•</span><div><strong>{text(event.name) || 'Invoice event'}</strong>
-      <p>{[text(event.actor),text(event.reference)].filter(Boolean).join(' · ')}</p>
-      <small>{text(event.at)}</small>{event.safeDetails && <p>{text(event.safeDetails)}</p>}</div>
-    <StatusBadge value={text(event.result)} />
-  </li>)}</ol>
+const sections = {
+  summary: 'invoice-summary', parties: 'invoice-parties', entity: 'invoice-entity', lines: 'invoice-lines',
+  xml: 'invoice-xml', validation: 'invoice-validation', transport: 'invoice-transport', fta: 'invoice-fta',
+  logs: 'invoice-logs', retries: 'invoice-retries', audit: 'invoice-audit',
 }
 
-function InvoiceTracking({ row, account, preview }) {
-  const audit = canInspect(account, preview, 'audit:view')
-  const permissions = {
-    audit,
-    peppol: canInspect(account, preview, 'peppol:view'),
-    fta: canInspect(account, preview, 'fta:view'),
-  }
-  const stages = invoiceTrackingStages(row, permissions)
-  return <section className="invoice-tracking" aria-labelledby="invoice-events-heading">
-    <header className="invoice-tracking-header"><h3 id="invoice-events-heading">Invoice events</h3></header>
-    <ol className="invoice-timeline invoice-tracking-stages" aria-label="Invoice status by stage">
-      {stages.map(({ label, status, at, reference }, index) => <li key={label}>
-        <span className="invoice-event-icon" aria-hidden="true">{index + 1}</span>
-        <div>
-          <strong>{label}</strong>
-          {(at || reference) && <p className="invoice-tracking-evidence">
-            {at && <time dateTime={at}>{at.replace(/^(\d{4}-\d{2}-\d{2})T/, '$1 ')}</time>}
-            {reference && <span>Ref. {reference}</span>}
-          </p>}
-        </div>
-        <StatusBadge value={status || 'Not recorded'} />
-      </li>)}
-    </ol>
-    {audit && <details className="invoice-tracking-history">
-      <summary>Recorded event history</summary>
-      <Events events={invoiceTrackingHistory(row, permissions)} />
-    </details>}
-  </section>
+const dash = '—'
+const col = (id, label, render, className) => ({ id, label, render: render ?? (row => text(row[id]) || dash), className })
+const moneyCell = (id, label, render) => col(id, label, render, 'invoice-number-cell')
+const identity = party => {
+  const id = party?.participantId ?? party?.participant
+  if (/^0235[:-]?\d{10}$/.test(id)) return '0235:' + id.slice(-10)
+  return /^\d{4}:[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(id) ? id : undefined
+}
+const address = value => typeof value === 'string' ? value : value ? [value.street, value.city, value.emirate, value.country].filter(Boolean).join(', ') : null
+const newest = rows => [...rows].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+
+function EvidenceTable({ label, rows, columns, empty = 'No records yet' }) {
+  return <DataTable label={label} className="tenant-table invoice-redesign-table" columns={columns} rows={list(rows)}
+    rowKey={(row, index) => row.id ?? index} emptyMessage={empty} />
 }
 
-function XmlViewer({ row, preview, account }) {
-  const [message,setMessage] = useState('')
-  const document = row.originalXml
-  const canRead = row.demo ? preview : row.capabilities?.viewOriginal === true && canInspect(account,false,'invoices:export')
-  const canExport = row.demo ? preview : row.capabilities?.downloadOriginal === true && canInspect(account,false,'invoices:export')
-  const xml = canRead ? text(document?.content) : ''
+function Section({ id, title, action, children }) {
+  return <div className="invoice-section" id={sections[id]}><DetailCard title={title} action={action}>{children}</DetailCard></div>
+}
+
+function Timeline({ row, canSeeFta }) {
+  const confirmed = canSeeFta && row.reporting === 'Confirmed'
+  const rejected = canSeeFta && ['Rejected', 'Withdrawn'].includes(row.reporting)
+  const reported = canSeeFta && ['Reported', 'Confirmed'].includes(row.reporting)
+  const steps = [
+    ['Created', 'Done'],
+    ['Validated', normalized(row.validation) === 'failed' ? 'Failed' : normalized(row.validation) === 'passed' ? 'Done' : 'Current'],
+    ['Peppol Delivered', row.exchange === 'Failed' ? 'Failed' : row.exchange === 'Delivered' ? 'Done' : normalized(row.validation) === 'passed' ? 'Current' : 'Not reached'],
+    ['FTA Reported', rejected ? 'Failed' : reported ? 'Done' : canSeeFta && (row.exchange === 'Delivered' || row.reporting === 'Reporting') ? 'Current' : 'Not reached'],
+    ['FTA Confirmed', confirmed ? 'Done' : reported ? 'Current' : 'Not reached'],
+  ]
+  const icons = { Done: Check, Failed: X, Current: CircleDot, 'Not reached': Circle }
+  return <DetailCard title="Invoice Status Timeline"><ol className="invoice-status-steps">{steps.map(([label, status]) => {
+    const Icon = icons[status]
+    return <li key={label} data-status={status}><Icon size={18} aria-hidden="true" /><strong>{label}</strong><small>{status}</small></li>
+  })}</ol></DetailCard>
+}
+
+function Party({ title, record, preview }) {
+  return <DetailCard title={title}><DetailFacts values={[
+    ['Name', record?.name], ['TRN', preview ? record?.trn : mask(record?.trn)],
+    ['Peppol Participant ID', <CopyValue value={identity(record)} label={title + ' Participant ID'} />],
+    ['Address', address(record?.address)], ['Contact', record?.contactName ?? record?.phone], ['Email', record?.email],
+  ]} /></DetailCard>
+}
+
+function XmlViewer({ row, account, preview, onValidation, validating, validationMessage }) {
+  const [message, setMessage] = useState('')
+  const canRead = row.demo ? preview : row.capabilities?.viewOriginal === true && canInspect(account, false, 'invoices:export')
+  const canDownload = row.demo ? preview : row.capabilities?.downloadOriginal === true && canInspect(account, false, 'invoices:export')
+  const xml = canRead ? text(row.originalXml?.content) : ''
   async function copy() {
-    try { await navigator.clipboard.writeText(xml);setMessage('XML copied.') }
+    try { await navigator.clipboard.writeText(xml); setMessage('XML copied.') }
     catch { setMessage('Clipboard access is unavailable.') }
   }
-  function download() {
-    const url = URL.createObjectURL(new Blob([xml],{type:'application/xml'}))
-    const anchor = window.document.createElement('a')
-    anchor.href = url
-    anchor.download = text(row.number ?? row.id).replace(/[^\w.-]/g,'_') + (row.demo ? '-demo.xml' : '.xml')
-    anchor.click()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
-  }
-  return <>
-    {row.demo && <p className="status-warning">TEST / DEMO XML — never send to Peppol or FTA.</p>}
-    {row.demo && !xml && <p className="tenant-muted">A complete PINT-AE 1.0.5 XML file with validation evidence is unavailable for this demo record.</p>}
-    <Facts items={[['Availability',xml ? row.demo ? 'Demo XML available' : 'Available' : document && !canRead ? 'Access restricted' : 'Unavailable'],...(canRead ? field(document,[['reference','Document reference'],['checksum','Checksum'],['storedAt','Stored timestamp']]) : [])]} />
-    {xml && <><pre className="invoice-xml" tabIndex={0} aria-label="Read-only invoice XML">{xml}</pre>
-      {canExport && <div className="tenant-actions"><button type="button" className="tenant-secondary" onClick={copy}>Copy XML</button><button type="button" className="tenant-secondary" onClick={download}>Download {row.demo ? 'demo XML' : 'original XML'}</button></div>}</>}
+  const filename = (row.number ?? row.id) + (row.demo ? '-demo.xml' : '.xml')
+  return <Section id="xml" title="Original XML" action={xml && <div className="tenant-actions">
+    {canDownload && <button type="button" className="tenant-secondary" onClick={() => downloadEvidence(filename, 'application/xml', xml)}>{row.demo ? 'Download demo XML' : 'Download XML'}</button>}
+    <button type="button" className="tenant-secondary" onClick={copy}>Copy XML</button>
+    {row.demo && <button type="button" className="tenant-secondary" disabled={validating} onClick={onValidation}>{validating ? 'Validating…' : 'Validate'}</button>}
+  </div>}>
+    {row.demo && <p className="tenant-muted">TEST / DEMO XML — never send to Peppol or FTA</p>}
     {message && <p role="status">{message}</p>}
-  </>
+    {validationMessage && <p role="status">{validationMessage}</p>}
+    {xml ? <div className="invoice-xml-lines" tabIndex={0} role="region" aria-label="Original XML source"><ol>{xml.trimEnd().split('\n').map((line, index) => <li key={index}><code>{line}</code></li>)}</ol></div>
+      : <p className="invoice-empty">Original XML is unavailable for this invoice.</p>}
+  </Section>
 }
 
-function Logs({ row }) {
-  const [search,setSearch] = useState('')
-  const columns = [['integration','Source integration'],['requestReference','Request reference'],['correlationId','Correlation ID'],['idempotencyKey','Idempotency key',row=>mask(row.idempotencyKey) ?? '—'],['requestedAt','Request timestamp'],['respondedAt','Response timestamp'],['result','Result'],['errorCategory','Error category'],['safeDetails','Safe error details']]
-  const matches = list(row.integrationLogs).filter(log=>columns.filter(([id])=>id!=='idempotencyKey').some(([id])=>text(log[id]).toLowerCase().includes(search.trim().toLowerCase())))
-  return <><Facts items={[[ 'Original source',row.originalSource],['Original transaction',row.originalTransactionRef]]} />
-    <label className="invoice-log-search">Find log entries<input type="search" value={search} onChange={event=>setSearch(event.target.value)} /></label>
-    <EvidenceTable records={matches} columns={columns} label="Integration logs" empty={search ? 'No logs match your search.' : 'No integration logs are available.'} />
-  </>
-}
+export default function InvoiceEvidencePage({ row, back, params, account, preview, retry, tenant }) {
+  const [dialog, setDialog] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [validation, setValidation] = useState(null)
+  const [checking, setChecking] = useState(false)
+  const [validationMessage, setValidationMessage] = useState('')
+  const linkedSection = sections[params.get('tab')]
+  useEffect(() => {
+    if (!linkedSection) return
+    const frame = requestAnimationFrame(() => document.getElementById(linkedSection)?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [linkedSection])
+  const can = permission => canInspect(account, preview, permission)
+  const canSeeFta = can('fta:view')
+  const retryAllowed = canSeeFta && can('fta:retry') && ftaRetryAllowed(row, preview)
+  const formatMoney = value => invoiceMoney(value, row.currency)
+  const fta = tddEvidence(row)
+  const seller = row.supplier ?? {}
+  const buyer = row.buyer ?? {}
+  const transport = row.transport ?? {}
+  const docCode = row.invoiceTypeCode ?? row.documentTypeCode ?? Object.keys(documentLabels).find(code => documentLabels[code] === row.invoiceType)
+  const documentType = docCode ? [docCode, documentLabels[docCode] ?? row.invoiceType].filter(Boolean).join(' · ') : row.invoiceType
+  const lines = list(row.lines ?? row.lineItems)
+  const taxRows = list(row.taxBreakdown ?? row.taxSummary)
+  const taxes = taxRows.length ? taxRows : lines.length && lines.every(line => line.taxRate != null && line.taxRate === lines[0].taxRate && line.taxCategory === lines[0].taxCategory) && row.tax != null && row.net != null ?
+    [{ category: lines[0].taxCategory, rate: lines[0].taxRate, taxable: row.net, tax: row.tax }] : []
+  const checks = validation?.checks ?? Object.entries({ Mapping: row.validationEvidence?.mapping, Schema: row.validationEvidence?.schema,
+    'Business rules': row.validationEvidence?.businessRules }).filter(([, result]) => result).map(([name, result]) => ({ name, result }))
+  const issues = validation?.issues ?? list(row.validationEvidence?.issues ?? row.validationIssues)
+  const retryRows = newest(list(row.retryHistory))
+  const ftaHistory = list(row.reportingHistory ?? row.reportingEvidence?.history)
+  const attempts = newest([
+    ...(ftaHistory.length ? ftaHistory : fta.submitted ? [{ at: fta.submitted, attempt: 1, status: fta.confirmedAt ? 'Confirmed' : fta.error || row.reportingEvidence?.errorCode ? 'Rejected' : row.reporting, response: fta.confirmation ?? row.reportingEvidence?.safeDetails ?? row.reportingEvidence?.acknowledgement }] : []),
+    ...retryRows.filter(attempt => !ftaHistory.some(prior => prior.at === attempt.at)).map(attempt => ({ ...attempt, attempt: fta.submitted ? Number(attempt.attempt ?? 1) + 1 : attempt.attempt, status: attempt.result, response: attempt.response })),
+  ])
+  const transportEvents = can('peppol:view') ? list(transport.events) : []
+  const auditEvents = newest([...list(row.auditEvents ?? row.events), ...transportEvents]).filter((event, index, rows) =>
+    rows.findIndex(item => item.name === event.name && item.at === event.at && item.reference === event.reference) === index)
+  const statusFacts = [
+    ['Total', formatMoney(row.gross)], ['Tax', formatMoney(row.tax)], ['Status', <TenantPill value={invoiceStatus(row)} />],
+    ['FTA Status', canSeeFta ? <TenantPill value={row.reporting} /> : dash], ['Peppol Status', <TenantPill value={transportStatus(row)} />],
+  ]
+  const tenantName = row.tenantId && can('tenants:view') ? <Link to={tenantInvoicePath(row.tenantId)}>{row.tenant ?? tenant?.name ?? 'Tenant'}</Link> : row.tenant
+  const identifierFacts = [['Invoice UUID', row.uuid], ['Peppol Message ID', row.peppolMessageId ?? transport.messageId ?? row.messageId], ['FTA/TDD Reference', canSeeFta ? fta.id ?? row.reportingEvidence?.reference : undefined]]
+  const json = {
+    invoiceNumber: row.number, invoiceUuid: row.uuid, tenant: row.tenant, direction: row.direction,
+    issueDate: row.issued, dueDate: row.due, documentType, currency: row.currency, subtotal: row.net, tax: row.tax, total: row.gross,
+    invoiceStatus: invoiceStatus(row), peppolStatus: transportStatus(row),
+    ...(canSeeFta ? { ftaStatus: row.reporting, tddReference: fta.id } : {}),
+  }
+  const exportAudit = () => downloadEvidence((row.number ?? row.id) + '-audit.csv', 'text/csv;charset=utf-8', encodeCsv([
+    ['Timestamp', 'Actor', 'Event', 'Details'],
+    ...auditEvents.map(event => [event.at, event.actor, event.name ?? event.action, [event.result, event.safeDetails, event.reference].filter(Boolean).join(' · ')]),
+  ]))
+  async function validate() {
+    setChecking(true)
+    setValidationMessage('')
+    try {
+      const response = await fetch('/api/invoice-demo-validation?' + new URLSearchParams({ invoice: row.id }))
+      if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('The PINT-AE validator is unavailable on this deployment.')
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'XML validation failed.')
+      setValidation(result)
+      setValidationMessage(result.passed ? 'PINT-AE 1.0.5 Schematron validation passed.' : 'PINT-AE 1.0.5 validation completed with rule failures.')
+    } catch (problem) { setValidationMessage(problem.message) }
+    finally { setChecking(false) }
+  }
+  function open(next) { setFailure(''); setDialog(next) }
+  const evidenceAction = (title, entry, facts) => <button type="button" className="tenant-row-action" aria-label={'View ' + title.toLowerCase()} onClick={() => open({ title, facts: facts(entry) })}><Eye size={15} aria-hidden="true" /></button>
 
-const detailPermissions = { transport:'peppol:view', fta:'fta:view', logs:'integrations:manage', retries:'audit:view', audit:'audit:view' }
-
-export default function InvoiceEvidencePage({ row, back, params, setParams, account, preview, retry }) {
-  const { state } = useLocation()
-  const [confirm,setConfirm] = useState(false)
-  const [notice,setNotice] = useState('')
-  const [busy,setBusy] = useState(false)
-  const [failure,setFailure] = useState('')
-  const retryAllowed = canInspect(account,preview,'fta:retry') && ftaRetryAllowed(row,preview)
-  const tab = tabs.some(([id])=>id===params.get('tab')) ? params.get('tab') : 'summary'
-  const sent = row.direction==='AR'
-  const available = !detailPermissions[tab] || canInspect(account,preview,detailPermissions[tab])
-  const statuses = ['business','validation',...(sent ? [] : ['receipt']), 'exchange','reporting',...(sent && !row.erp ? [] : ['erp']), ...(row.routing ? ['routing'] : [])]
-  const statusFacts = statuses.map((key)=>[labels[key],<StatusBadge value={text(row[key])} />])
-  const totals = [['Currency',row.currency],['Net amount',row.net],['Discount',row.discountAmount],['Tax amount',row.tax],['Gross amount',row.gross]]
-  function changeTab(next) {
-    const query = new URLSearchParams(params)
-    if(next==='summary') query.delete('tab')
-    else query.set('tab',next)
-    setParams(query,{replace:true,state})
-  }
-  function party(title, record) {
-    return <section className="panel invoice-party"><h3>{title}</h3><Facts items={[
-      ...field(record,[['name','Legal name'],['legalEntityId','Legal entity reference'],['address','Address']]),
-      ['TRN',row.demo ? record?.trn : mask(record?.trn)],['TIN',row.demo ? record?.tin : mask(record?.tin)],['Participant ID',record?.participantId ?? record?.participant],
-      ['Tax registration',record?.taxRegistered == null ? undefined : record.taxRegistered ? 'Registered' : 'Not registered'],['Phone',record?.phone],['Email',record?.email],
-    ]} /></section>
-  }
-  const summaryParty = (title, record) => <section className="invoice-summary-party">
-    <h3>{title}</h3>
-    <strong>{record?.name || 'Unavailable'}</strong>
-    {record?.participantId || record?.participant ? <small>{record.participantId ?? record.participant}</small> : null}
-  </section>
-  function content() {
-    if(!available) return <PageState type="error" message="Your current permissions do not include this evidence." />
-    switch(tab) {
-      case 'summary': return <>
-        <div className="invoice-summary-parties">
-          {summaryParty('Supplier',row.supplier)}
-          {summaryParty('Buyer',row.unresolved ? undefined : row.buyer)}
-        </div>
-        <div className="invoice-summary-grid">
-          <section className="invoice-summary-section"><h3>Transaction details</h3>
-            <Facts items={[[ 'Invoice type',row.invoiceType],['Issue date',datePart(row.issued)],['Due date',datePart(row.due)],['Branch',row.branch],['Original transaction',row.originalTransactionRef]]} />
-          </section>
-          <section className="invoice-summary-section"><h3>Amounts</h3><Facts items={totals} /></section>
-        </div>
-        <InvoiceTracking row={row} account={account} preview={preview} />
-      </>
-      case 'parties': return <div className="invoice-parties">{party('Supplier',row.supplier)}{party('Buyer',row.buyer)}</div>
-      case 'entity': return <Facts items={[[ 'Tenant',row.tenant],['Tenant ID',row.tenantId],['Parent company',row.parentName],['Parent tenant ID',row.parentId],['Legal entity',row.legalEntity],['Entity type',row.entityType],['Legal entity ID',row.legalEntityId],['Branch',row.branch],['Branch ID',row.branchId],['Routing status',<StatusBadge value={text(row.routing)} />],['Routing details',text(row.routingEvidence?.safeDetails)]]} />
-      case 'lines': return <><EvidenceTable label="Invoice line items" records={row.lines ?? row.lineItems} columns={lineColumns} empty="Original line item details are unavailable." /><Facts items={totals} /></>
-      case 'xml': return <XmlViewer row={row} account={account} preview={preview} />
-      case 'validation': return <>
-        <Facts items={[[ 'Status',<StatusBadge value={text(row.validation)} />],...field(row.validationEvidence,[['mapping','PINT AE mapping'],['schema','Schema validation'],['businessRules','Business rules'],['ruleVersion','Rule version'],['at','Validation timestamp'],['evidence','Evidence reference']])]} />
-        <EvidenceTable label="Validation errors and warnings" records={row.validationEvidence?.issues ?? row.validationIssues} columns={[[ 'severity','Severity'],['rule','Rule reference'],['field','Field'],['safeDetails','Details']]} empty="No validation issue details are available." />
-      </>
-      case 'transport': return <>
-        <Facts items={[[ 'Exchange status',<StatusBadge value={text(row.exchange)} />],...(!sent ? [['Receipt status',<StatusBadge value={text(row.receipt)} />],['ERP delivery',<StatusBadge value={text(row.erp)} />]] : []),...field(row.transport,[['sender','Sender participant ID'],['receiver','Receiver participant ID'],['documentTypeId','Document type ID'],['processId','Process ID'],['id','Transport ID'],['accessPoint','Access Point reference'],['submittedAt','Submission timestamp'],['requestReference','Request reference'],['responseStatus','Transport response status'],['as4Status','AS4 status'],['receiptStatus','MDN / receipt status'],['receiptAt','MDN timestamp'],['evidence','Delivery evidence']]),
-          ['Peppol message ID',row.peppolMessageId ?? row.messageId],['ERP delivery reference',row.erpDeliveryReference]]} />
-        {preview && previewFixtures && row.transport?.id && ['Production','Sandbox'].includes(row.transport.environment) && <Link className="tenant-secondary" to="/operations/monitoring">View AS4 / MDN monitor</Link>}
-        {!sent && <EvidenceTable label="ERP delivery events" records={row.erpDeliveryHistory} columns={eventColumns} empty="No ERP delivery evidence is available." />}
-      </>
-      case 'fta': return <FtaReportingDetails row={row} />
-      case 'logs': return <Logs row={row} />
-      case 'retries': return <EvidenceTable label="Retry history" records={row.retryHistory} columns={retryColumns} empty="No retry attempts are recorded." />
-      case 'audit': return preview ? <AuditTable label="Invoice audit" rows={demoAuditRows([], [row]).filter(event=>event.category==='Invoice')} details /> : <Events events={row.auditEvents ?? row.events} />
-      default: return null
-    }
-  }
-  return <div className="tenants-view tenant-record tenant-directory super-tenants invoice-evidence">
-    <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to {row.direction} invoices</Link>
-    <section className="panel tenant-record-header invoice-evidence-header">
-      <div className="tenant-record-title invoice-evidence-title">
-        <PageHeader title={row.number ?? 'Invoice details'} description={(row.demo ? 'Demo · ' : '') + (sent ? 'AR · Outgoing invoice' : 'AP · Incoming invoice')} />
-        <div className="invoice-detail-total"><span>Gross total</span><strong>{row.gross == null ? 'Unavailable' : [row.currency,row.gross].filter(value=>value!=null && value!=='').join(' ')}</strong></div>
+  return <div className="tenants-view tenant-directory super-tenants invoice-evidence invoice-redesign">
+    <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to invoices</Link>
+    <header className="invoice-record-heading">
+      <div><div className="invoice-title-line"><h1>{row.number ?? 'Invoice details'}</h1><TenantPill value={invoiceStatus(row)} />{canSeeFta && <TenantPill value={row.reporting} />}</div>
+        {tenantName && <div className="tenant-muted">{tenantName}</div>}</div>
+      <div className="tenant-actions">
+        {can('invoices:export') && <button type="button" className="tenant-secondary" onClick={() => open('json')}>View JSON</button>}
+        {can('audit:view') && can('invoices:export') && <button type="button" className="tenant-secondary" disabled={!auditEvents.length} onClick={exportAudit}>Export Audit Trail CSV</button>}
+        {retryAllowed && <button type="button" className="tenant-primary" onClick={() => open('retry')}>Retry FTA Reporting</button>}
       </div>
-      <Facts items={[[ 'Invoice ID',row.id],['Tenant',row.tenant],['Legal entity',row.unresolved ? 'Unresolved' : row.legalEntity],['Source',row.source]]} />
-      <div className="invoice-detail-statuses">{statusFacts.map(([label,value])=><span key={label}>{label} {value}</span>)}</div>
-      <InvoiceAttention row={row} />
-    </section>
-    {notice && <p role="status" className="company-success">{notice}</p>}
-    <section className="panel tenant-record-body">
-      <nav className="tenant-detail-tabs super-tenant-tabs invoice-tabs" aria-label="Invoice evidence sections">{tabs.map(([id,label])=><button type="button" key={id} aria-current={tab===id?'page':undefined} onClick={()=>changeTab(id)}>{label}</button>)}</nav>
-      <label className="super-tenant-mobile-tabs">Invoice evidence section<select value={tab} onChange={event=>changeTab(event.target.value)}>{tabs.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-      <div className="tenant-record-content invoice-evidence-content"><div className="phase-tenant-toolbar">
-        <h2>{tabs.find(([id])=>id===tab)?.[1]}</h2>
-        {tab==='fta' && retryAllowed && <button type="button" className="tenant-secondary" onClick={()=>{setFailure('');setConfirm(true)}}>Retry FTA reporting</button>}
-      </div>{content()}</div>
-    </section>
-    {confirm && <UserDialog title="Retry FTA reporting" label="Retry reporting" showClose busy={busy} error={failure} close={()=>setConfirm(false)} submit={async (event)=>{
-      event.preventDefault()
-      const reason = text(new FormData(event.currentTarget).get('reason')).trim()
-      if (!reason || !retryAllowed || busy) return
-      setBusy(true)
-      try { const message = await retry(row,reason);setConfirm(false);setNotice(message) }
-      catch (problem) { setFailure(problem.message) }
-      finally { setBusy(false) }
-    }}>
-      <p>Tax-data retry for {row.number} · {row.originalTransactionRef}</p>
+    </header>
+    <dl className="panel invoice-summary-strip">{statusFacts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <Timeline row={row} canSeeFta={canSeeFta} />
+    {row.unresolved && <p className="invoice-warning is-error"><AlertTriangle size={15} aria-hidden="true" /> Receiving entity unresolved.</p>}
+    {canSeeFta && ftaIncomplete(row) && <p className="invoice-warning"><AlertTriangle size={15} aria-hidden="true" /> Invoice incomplete — FTA confirmation pending.</p>}
+    {notice && <p className="tenant-muted" role="status">{notice}</p>}
+
+    <div className="invoice-section invoice-section-pair" id={sections.summary}>
+      <DetailCard title="Invoice Summary"><DetailFacts values={[
+        ['Invoice number', row.number], ['Issue date', invoiceDate(row.issued)], ['Due date', invoiceDate(row.due)], ['Currency', row.currency],
+        ['Document type', documentType], ['Supplier', seller.name], ['Buyer', buyer.name], ...identifierFacts,
+      ]} /></DetailCard>
+      <DetailCard title="VAT Summary"><DetailFacts values={[[ 'Subtotal', formatMoney(row.net)], ['VAT', formatMoney(row.tax)], ['Total', formatMoney(row.gross)]]} />
+        <EvidenceTable label="Tax summary" rows={taxes} columns={[
+          col('category', 'VAT Category'), col('rate', 'Rate', item => item.rate == null ? dash : item.rate + '%'),
+          moneyCell('taxable', 'Taxable', item => formatMoney(item.taxable)), moneyCell('tax', 'Tax', item => formatMoney(item.tax)),
+        ]} empty="No tax breakdown recorded." />
+      </DetailCard>
+    </div>
+    <div className="invoice-section invoice-section-pair" id={sections.parties}>
+      <Party title="Supplier" record={seller} preview={preview} /><Party title="Buyer" record={buyer} preview={preview} />
+    </div>
+    <Section id="entity" title="Legal Entity & Branch"><DetailFacts values={[
+      ['Legal name', row.legalEntity ?? tenant?.legalName], ['Trading name', tenant?.profile?.tradeName], ['TRN', preview ? tenant?.trn : mask(tenant?.trn)],
+      ['Registration number', tenant?.profile?.legalId], ['Address', address(tenant?.profile?.address)], ['Contact', tenant?.profile?.contactName],
+      ['Peppol Participant ID', <CopyValue value={identity(tenant)} label="Legal entity Participant ID" />], ['Business code', tenant?.businessCode],
+    ]} /><h3>Business Structure</h3><DetailFacts values={[
+      ['Legal Entity', row.legalEntity ?? tenant?.legalName], ['Branch', row.branch ?? 'Head office'],
+      ...(row.branch ? [['Branch address', address(tenant?.branches?.find(branch => branch.id === row.branchId)?.address ?? row.branchAddress)]] : []),
+    ]} /></Section>
+    <Section id="lines" title="Line Items & Tax"><EvidenceTable label="Invoice line items" rows={lines} empty="No line items." columns={[
+      col('number', 'Line'), col('item', 'Item', item => item.name ?? item.item ?? item.description ?? dash), col('sku', 'SKU', item => item.sku ?? item.reference ?? dash),
+      col('description', 'Description'), col('quantity', 'Qty', item => item.quantity ?? dash, 'invoice-quantity-cell'), col('unit', 'Unit'),
+      moneyCell('unitPrice', 'Unit price', item => formatMoney(item.unitPrice)), moneyCell('discount', 'Discount', item => formatMoney(item.discount)),
+      moneyCell('netAmount', 'Subtotal', item => formatMoney(item.netAmount)), moneyCell('taxRate', 'Tax rate', item => item.taxRate == null ? dash : item.taxRate + '%'),
+      moneyCell('taxAmount', 'Tax amount', item => formatMoney(item.taxAmount)), moneyCell('grossAmount', 'Line total', item => formatMoney(item.grossAmount)),
+    ]} /><dl className="invoice-line-totals">{[['Subtotal', row.net], ['VAT', row.tax], ['Total', row.gross]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>)}</dl></Section>
+    <XmlViewer row={row} account={account} preview={preview} onValidation={validate} validating={checking} validationMessage={validationMessage} />
+    <Section id="validation" title="Validation Results">
+      {checks.length > 0 && <p className="tenant-muted">{checks.filter(check => check.result === 'Passed').length} checks passed, {checks.filter(check => check.result === 'Failed').length} failed{validation ? ' · PINT-AE 1.0.5' : ' · recorded checks'}</p>}
+      <EvidenceTable label="Validation checks" rows={checks} columns={[col('name', 'Check'), col('result', 'Result', item => <TenantPill value={item.result} />), col('message', 'Message')]} empty="No validation checks recorded." />
+      <h3>Full validation report</h3><EvidenceTable label="Full validation report" rows={issues} columns={[col('rule', 'Rule'), col('category', 'Category'), col('severity', 'Severity'),
+        col('result', 'Result'), col('message', 'Message', item => item.message ?? item.safeDetails ?? dash), col('path', 'Path', item => item.path ?? item.field ?? dash)]} empty="No validation rule failures or warnings recorded." />
+    </Section>
+    <Section id="transport" title="Peppol & Transport">{can('peppol:view') ? <>
+      <DetailFacts values={[
+        ['Peppol Participant ID', transport.sender ?? identity(seller)], ['Peppol Access Point', transport.accessPoint],
+        ['Peppol Endpoint', transport.endpoint ?? transport.receiver ?? identity(buyer)], ['Document type', transport.documentTypeId ?? documentType],
+        ['Process ID', transport.processId], ['Transport', transport.protocol ?? (transport.as4Status ? 'AS4' : undefined)],
+        ['AS4 status', transport.as4Status], ['MDN status', transport.receiptStatus], identifierFacts[1],
+      ]} /><Link className="tenant-link-button invoice-evidence-jump" to="/operations/monitoring">View AS4/MDN monitor</Link>
+    </> : <p className="tenant-muted">Your role cannot view transport evidence.</p>}</Section>
+    <Section id="fta" title="FTA Reporting">{canSeeFta ? <>
+      {row.demo && row.reporting === 'Confirmed' && <p className="tenant-muted">TEST data — demo FTA confirmation.</p>}
+      <DetailFacts values={[
+        ['FTA status', <TenantPill value={row.reporting} />], ['FTA Reference', fta.id ?? row.reportingEvidence?.reference], ['Submitted date', invoiceDate(fta.submitted)],
+        ['Response', fta.confirmation ?? row.reportingEvidence?.acknowledgement], ['Error', fta.error],
+        ...(row.reporting === 'Withdrawn' ? [['Withdrawal reason', fta.withdrawalReason], ['Correction invoice', fta.correctionNumber], ['Correction document ID', fta.correctionDocumentId]] : []),
+      ]} />
+      <h3>FTA Reporting History</h3><EvidenceTable label="FTA reporting history" rows={attempts} empty="No reporting attempts recorded." columns={[
+        col('attempt', 'Attempt'), col('at', 'Time', item => auditTime(item.at)), col('status', 'Status'),
+        col('response', 'Response'), col('duration', 'Duration', item => item.durationMs == null ? item.duration ?? dash : item.durationMs + ' ms'),
+      ]} />
+    </> : <p className="tenant-muted">Your role cannot view FTA evidence.</p>}</Section>
+    <Section id="logs" title="Integration / API Logs">{can('integrations:manage') ? <EvidenceTable label="Invoice API logs" rows={row.integrationLogs ?? row.apiLogs} empty="No API calls for this invoice yet." columns={[
+      col('at', 'Timestamp', item => auditTime(item.at ?? item.requestedAt)), col('integration', 'Integration'), col('method', 'Method'), col('endpoint', 'Endpoint'),
+      col('status', 'Status', item => item.status ?? item.result ?? dash), col('responseTime', 'Response time', item => item.durationMs == null ? dash : item.durationMs + ' ms'),
+      col('requestId', 'Request ID', item => item.requestId ?? item.requestReference ?? dash),
+      col('actions', 'Actions', item => evidenceAction('API call', item, entry => [['Request ID', entry.requestId ?? entry.requestReference], ['Correlation ID', entry.correlationId], ['Result', entry.status ?? entry.result]])),
+    ]} /> : <p className="tenant-muted">Your role cannot view API logs.</p>}</Section>
+    <Section id="retries" title="Retry History">{can('audit:view') ? <><p className="tenant-muted">Only the latest 5 retry attempts are shown.</p>
+      <EvidenceTable label="Invoice retries" rows={retryRows.slice(0, 5)} empty="No retries yet." columns={[
+        col('attempt', 'Attempt'), col('at', 'Time', item => auditTime(item.at)), col('reason', 'Reason'), col('actor', 'Triggered by'),
+        col('result', 'Status'), col('response', 'Response', item => item.response ?? item.safeDetails ?? dash),
+        col('duration', 'Duration', item => item.durationMs == null ? dash : item.durationMs + ' ms'),
+        col('actions', 'Actions', item => evidenceAction('Retry attempt', item, entry => [['Reason', entry.reason], ['Reference', entry.reference ?? entry.originalTransactionRef], ['Response', entry.response ?? entry.safeDetails]])),
+      ]} />
+    </> : <p className="tenant-muted">Your role cannot view retry logs.</p>}</Section>
+    <Section id="audit" title="Audit Timeline">{can('audit:view') ? <EvidenceTable label="Invoice audit timeline" rows={auditEvents} empty="No audit events recorded." columns={[
+      col('at', 'Timestamp', item => auditTime(item.at)), col('actor', 'Actor'), col('event', 'Event', item => item.name ?? item.action),
+      col('details', 'Details', item => [item.result, item.safeDetails, item.reference].filter(Boolean).join(' · ') || dash),
+    ]} /> : <p className="tenant-muted">Your role cannot view audit events.</p>}</Section>
+
+    {dialog === 'json' && <UserDialog title="Invoice JSON" showClose hideCancel hideSubmit close={() => setDialog(null)}><pre className="invoice-json">{JSON.stringify(json, null, 2)}</pre></UserDialog>}
+    {dialog && typeof dialog === 'object' && <UserDialog title={dialog.title} showClose hideCancel hideSubmit close={() => setDialog(null)}><DetailFacts values={dialog.facts} /></UserDialog>}
+    {dialog === 'retry' && <UserDialog title="Retry FTA reporting" label="Retry reporting" showClose busy={busy} error={failure}
+      close={() => setDialog(null)} submit={async event => {
+        event.preventDefault()
+        if (!retryAllowed || row.reporting !== 'Rejected') { setFailure('Retry is only available when FTA status is Rejected.'); return }
+        const reason = text(new FormData(event.currentTarget).get('reason')).trim()
+        if (!reason || busy) return
+        setBusy(true)
+        try { setNotice(await retry(row, reason)); setDialog(null) }
+        catch (problem) { setFailure(problem.message) }
+        finally { setBusy(false) }
+      }}><DetailFacts values={[[ 'Invoice number', row.number], ['Invoice UUID', row.uuid], ['FTA error', fta.error]]} />
       <label>Reason<textarea name="reason" required maxLength={240} rows={3} /></label>
     </UserDialog>}
   </div>

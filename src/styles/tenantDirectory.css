@@ -64,7 +64,8 @@
   color: var(--text);
   font-size: 13px;
 }
-.tenant-detail-tabs.super-tenant-tabs { gap: 5px; padding: 8px 12px; }
+.tenant-detail-tabs.super-tenant-tabs { gap: 5px; padding: 8px 12px; min-width: 0; max-width: 100%; overflow-x: auto; }
+.tenant-detail-tabs.super-tenant-tabs > :is(a, button) { flex-shrink: 0; }
 .super-tenant-tabs button { background: transparent; color: var(--muted); cursor: pointer; }
 .super-tenant-tabs :is(a, button) { padding: 7px 10px; border: 1px solid transparent; border-radius: 6px; line-height: 1.35; }
 .super-tenant-tabs :is(a, button)[aria-current] { background: var(--surface-accent); border-color: var(--field-border); }

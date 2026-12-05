@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { readManagedAccount, userRequest } from '../users/api.js'
 import { changeLocalTenant, inviteLocalTenant, saveLocalOnboarding, submitLocalOnboarding } from './localTenantState.js'
 
@@ -33,7 +33,7 @@ export async function sendTenantInvite(values) {
 
 export async function tenantAction(id, action, values = {}) {
   if (isTenantPreview()) return changeLocalTenant(id, action, values)
-  const paths = { resend: '/resend-invite', 'revoke-invite': '/revoke-invite', status: '/status', grant: '/grant/revoke', invite: '/users/invite', branch: '/branches', retry: '/invoices/' + encodeURIComponent(values.invoiceId ?? '') + '/retry-fta' }
+  const paths = { resend: '/resend-invite', 'revoke-invite': '/revoke-invite', 'delete-invite': '/delete-invite', status: '/status', grant: '/grant/revoke', invite: '/users/invite', branch: '/branches', retry: '/invoices/' + encodeURIComponent(values.invoiceId ?? '') + '/retry-fta' }
   return userRequest(tenantApi(id) + paths[action], { data: values })
 }
 

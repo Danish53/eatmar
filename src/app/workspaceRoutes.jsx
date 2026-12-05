@@ -106,6 +106,5 @@ export const workspaceRoutes = [
 export function WorkspaceAccess({ account }) {
   const { pathname, search } = useLocation()
   const item = currentNavigation(pathname, search)
-  if (['audit-logs', 'settings', 'fta-reporting'].includes(item?.id)) return <Outlet />
   return item && !canOpen(item, account) ? <FoundationPage denied account={account} /> : <Outlet />
 }

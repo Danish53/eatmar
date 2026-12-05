@@ -96,3 +96,74 @@
 .invoice-xml { margin: 0; max-height: 400px; padding: 12px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-subtle); font-size: .8125rem; }
 .invoice-log-search { display: grid; gap: 4px; max-width: 280px; font-size: .8125rem; }
 .invoice-log-search input { min-height: 34px; padding: 6px 8px; border: 1px solid var(--field-border); border-radius: 6px; }
+
+.invoice-redesign.tenants-view { gap: 24px; min-width: 0; font-size: 14px; }
+.invoice-redesign :is(.page-heading h1,.invoice-record-heading h1) { font-size: 24px; margin: 0; }
+.invoice-redesign .invoice-direction { justify-self: start; width: fit-content; max-width: 100%; flex-wrap: wrap; padding: 3px; }
+.invoice-redesign .invoice-direction button[aria-pressed="true"] { background: var(--sidebar-blue); color: white; }
+.invoice-kpis, .invoice-section-pair { display: grid; gap: 16px; min-width: 0; }
+.invoice-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.invoice-kpis button { display: grid; gap: 4px; min-width: 0; padding: 16px; text-align: left; color: var(--text); }
+.invoice-kpis button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover); }
+.invoice-kpis span, .invoice-summary-strip dt { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.invoice-kpis strong { font-size: 28px; font-variant-numeric: tabular-nums; color: var(--primary); }
+.invoice-kpis small, .invoice-owner small { color: var(--muted); font-size: 12px; }
+.invoice-redesign .invoice-visible-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); align-items: end; margin: 0 0 12px; }
+.invoice-redesign .invoice-visible-filters :is(input,select) { min-height: 34px; padding-block: 5px; font-size: 13px; border-radius: 6px; }
+.invoice-redesign .invoice-visible-filters .tenant-search { width: 100%; margin: 0; }
+.invoice-clear { justify-self: start; align-self: end; min-height: 34px; }
+.invoice-result-count { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+.invoice-owner { display: grid; gap: 2px; }
+.invoice-redesign .invoice-redesign-table :is(th,td) { white-space: nowrap; }
+.invoice-redesign .invoice-redesign-table th { height: 40px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+.invoice-redesign .invoice-redesign-table td { height: 48px; font-size: 14px; }
+.invoice-redesign .invoice-redesign-table tbody tr:hover td { background: var(--surface-hover); }
+.invoice-redesign .invoice-redesign-table :is(th,td).invoice-number-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.invoice-redesign .invoice-redesign-table :is(th,td).invoice-quantity-cell { text-align: center; }
+.invoice-redesign .table-scroll { min-width: 0; overflow-x: auto; scrollbar-width: auto; }
+.invoice-empty { display: grid; justify-items: center; gap: 8px; padding: 12px; color: var(--muted); text-align: center; }
+.invoice-redesign .tenant-status { display: inline-flex; min-height: 24px; align-items: center; padding: 0 8px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.invoice-redesign .tenant-status.tenant-pill-peppol-delivered { background: #e4f5ed; color: #176747; }
+.invoice-redesign .tenant-status:is(.tenant-pill-peppol-rejected,.tenant-pill-fta-failed) { background: #ffedf0; color: #a22038; }
+.invoice-redesign .tenant-status.tenant-pill-sending { background: #fff4de; color: #745216; }
+.invoice-redesign .tenant-status:is(.tenant-pill-validated,.tenant-pill-fta-reported) { background: #e9f1fc; color: #245b91; }
+.invoice-redesign :is(.tenant-secondary,.tenant-primary) { min-height: 36px; }
+.invoice-record-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.invoice-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.invoice-summary-strip { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; margin: 0; padding: 16px; }
+.invoice-summary-strip dd { margin: 6px 0 0; font-weight: 600; }
+.invoice-redesign .invoice-section { min-width: 0; scroll-margin-top: 12px; }
+.invoice-section-pair { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; align-items: start; }
+.invoice-redesign .tenant-detail-card { display: grid; gap: 12px; padding: 16px; min-width: 0; }
+.invoice-redesign .tenant-detail-card > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.invoice-redesign .tenant-detail-card :is(h2,h3,p) { margin: 0; }
+.invoice-redesign .tenant-detail-card h2 { font-size: 16px; font-weight: 600; }
+.invoice-redesign .tenant-detail-card h3 { font-size: 14px; font-weight: 600; }
+.invoice-redesign .tenant-detail-facts { min-width: 0; margin: 0; }
+.invoice-redesign .tenant-detail-facts > div { display: grid; grid-template-columns: 140px minmax(0,1fr); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.invoice-redesign .tenant-detail-facts dt { color: var(--muted); }
+.invoice-redesign .tenant-detail-facts dd { margin: 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.invoice-redesign .tenant-detail-copy { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.invoice-status-steps { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); list-style: none; margin: 0; padding: 0; }
+.invoice-status-steps li { display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; position: relative; color: var(--muted); }
+.invoice-status-steps li:not(:last-child)::after { content: ''; position: absolute; top: 9px; left: calc(50% + 15px); width: calc(100% - 30px); border-top: 1px solid var(--border); }
+.invoice-status-steps li[data-status="Done"] svg { color: #176747; }
+.invoice-status-steps li[data-status="Current"] svg { color: #245b91; }
+.invoice-status-steps li[data-status="Failed"] svg { color: #a22038; }
+.invoice-line-totals { justify-self: end; margin: 0; min-width: min(240px,100%); }
+.invoice-line-totals div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.invoice-line-totals dd { margin: 0; font-weight: 650; }
+.invoice-xml-lines, .invoice-json { max-height: 400px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.invoice-xml-lines ol { margin: 0; min-width: max-content; padding: 12px 12px 12px 44px; }
+.invoice-xml-lines li { padding-inline-start: 8px; color: var(--muted); }
+.invoice-xml-lines li code { white-space: pre; color: var(--text); }
+.invoice-json { margin: 0; padding: 12px; }
+.invoice-evidence-jump { justify-self: start; }
+@media (max-width: 1024px) { .invoice-section-pair { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 610px) {
+  .invoice-kpis, .invoice-summary-strip { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .invoice-status-steps { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .invoice-status-steps li { grid-template-columns: 24px minmax(0,1fr) auto; text-align: start; justify-items: start; align-items: center; }
+  .invoice-status-steps li:not(:last-child)::after { display: none; }
+  .invoice-redesign .tenant-detail-facts > div { grid-template-columns: minmax(110px,140px) minmax(0,1fr); }
+}

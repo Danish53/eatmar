@@ -1,4 +1,5 @@
 ﻿import PlanEntitlements from '../features/billing/PlanEntitlements.jsx'
+import { readCommercial } from '../features/billing/commercialPreview.js'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import FoundationPage from './FoundationPage.jsx'
@@ -99,7 +100,7 @@ function SettingsCard({ section, values, environment, readOnly, saved }) {
           </div>
         </>}
       </fieldset>
-      {section === 'billing' && <PlanEntitlements />}
+      {section === 'billing' && <PlanEntitlements plans={readCommercial().plans} />}
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="company-success" role="status">{notice}</p>}
       <div className="tenant-actions platform-settings-actions">
