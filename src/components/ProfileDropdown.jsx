@@ -40,7 +40,6 @@ export default function ProfileDropdown({ onSignOut, name = 'Super Admin', role 
           <span className="profile-avatar"><UserRound size={19} aria-hidden="true" /></span>
           <div><strong>{name}</strong><span>{role}</span></div>
         </div>
-        {/* <Link className="foundation-profile-link" to="/operations/settings?section=profile" onClick={() => setOpen(false)}><Settings size={17} aria-hidden="true" /> Profile settings</Link> */}
         <button type="button" onClick={onSignOut}><LogOut size={17} aria-hidden="true" />Sign out</button>
       </div>
     </div>
