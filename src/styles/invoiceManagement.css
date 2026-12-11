@@ -102,11 +102,12 @@
 .invoice-redesign .invoice-direction { justify-self: start; width: fit-content; max-width: 100%; flex-wrap: wrap; padding: 3px; }
 .invoice-redesign .invoice-direction button[aria-pressed="true"] { background: var(--sidebar-blue); color: white; }
 .invoice-kpis, .invoice-section-pair { display: grid; gap: 16px; min-width: 0; }
-.invoice-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.invoice-kpis button { display: grid; gap: 4px; min-width: 0; padding: 16px; text-align: left; color: var(--text); }
+.invoice-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.invoice-kpis button { display: grid; gap: 2px; min-width: 0; padding: 12px 14px; text-align: left; color: var(--text); }
 .invoice-kpis button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-hover); }
-.invoice-kpis span, .invoice-summary-strip dt { color: var(--muted); font-size: 12px; text-transform: uppercase; }
-.invoice-kpis strong { font-size: 28px; font-variant-numeric: tabular-nums; color: var(--primary); }
+.invoice-summary-strip dt { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.invoice-kpis span { color: var(--muted); font-size: 12px; }
+.invoice-kpis strong { font-size: 22px; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--primary); }
 .invoice-kpis small, .invoice-owner small { color: var(--muted); font-size: 12px; }
 .invoice-redesign .invoice-visible-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); align-items: end; margin: 0 0 12px; }
 .invoice-redesign .invoice-visible-filters :is(input,select) { min-height: 34px; padding-block: 5px; font-size: 13px; border-radius: 6px; }
@@ -167,3 +168,5 @@
   .invoice-status-steps li:not(:last-child)::after { display: none; }
   .invoice-redesign .tenant-detail-facts > div { grid-template-columns: minmax(110px,140px) minmax(0,1fr); }
 }
+.invoice-uuid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.invoice-redesign .tenant-status.tenant-pill-draft { background: #fff; color: #5b6272; border: 1px dashed #b4bac6; }

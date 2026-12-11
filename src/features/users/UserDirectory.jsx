@@ -22,7 +22,7 @@ const platformRoleNames = ['Super Admin', 'Operations', 'Support', 'Billing', 'A
 const tenantRoleNames = ['Tenant Admin', 'Invoice Creator', 'Invoice Approver', 'Accounts Payable', 'Viewer']
 const statusOptions = [['Active', 'Active'], ['Invited', 'Pending invitation'], ['Suspended', 'Suspended'], ['Expired', 'Expired']]
 const column = (id, label, render) => ({ id, label, render })
-export const userDetailUrl = row => '/operations/users/' + encodeURIComponent(row.id) + userScope(row.tenantId)
+const userDetailUrl = row => '/operations/users/' + encodeURIComponent(row.id) + userScope(row.tenantId)
 
 function InviteUser({ organizations, tenantId, close, saved }) {
   const navigate = useNavigate()

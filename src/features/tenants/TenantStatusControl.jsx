@@ -1,39 +1,31 @@
-﻿import { useId, useState } from 'react'
+﻿import { useState } from 'react'
 import { UserDialog } from '../users/UserAdminControls.jsx'
 import { RefreshCw } from 'lucide-react'
 import { companyName } from './tenantDirectoryModel.js'
-import { tenantAction, tenantDisplayStatus, tenantIdOf } from './tenantFlowData.js'
+import { tenantAction, tenantDisplayStatus, tenantIdOf, tenantDisplayId } from './tenantFlowData.js'
 import TenantPill from './TenantPill.jsx'
+import { groupTrnOf } from './taxGroup.js'
 
-function positionTenantMenu(event, id, count) {
-  const trigger = event.currentTarget.getBoundingClientRect()
-  const menu = document.getElementById(id)
-  const height = Math.min(10 + count * 32, Math.max(0, innerHeight - 16))
-  menu.style.setProperty('--menu-top', Math.max(4, trigger.bottom + height + 8 > innerHeight ? trigger.top - height - 4 : trigger.bottom + 4) + 'px')
-  menu.style.setProperty('--menu-right', Math.max(6, innerWidth - trigger.right) + 'px')
-}
-
+// Opens the status dialog directly; the new status is chosen inside it.
 export function TenantStatusControl({ row, targets, select, labeled = false }) {
-  const id = useId()
   const status = tenantDisplayStatus(row)
-  const statuses = targets
-  if (!statuses.length) return labeled ? null : <TenantPill value={status} />
-
-  return <>
-    <button type="button" className={labeled ? "tenant-primary" : "tenant-status-trigger"} aria-label={'Change status for ' + companyName(row) + ', current status ' + status}
-      popoverTarget={id} onClick={(event) => positionTenantMenu(event, id, statuses.length)}>{labeled ? <><RefreshCw size={15} aria-hidden="true" /> Change Status</> : <TenantPill value={status} />}</button>
-    <div id={id} popover="auto" className="tenant-row-menu phase-tenant-menu tenant-status-options">
-      {statuses.map(value=><button key={value} type="button" 
-        onClick={()=>{document.getElementById(id).hidePopover();select(value)}}>{value}</button>)}
-    </div>
-  </>
+  if (!targets.length) return labeled ? null : <TenantPill value={status} />
+  return <button type="button" className={labeled ? "tenant-primary" : "tenant-status-trigger"} aria-haspopup="dialog" aria-label={'Change status for ' + companyName(row) + ', current status ' + status}
+    onClick={() => select()}>{labeled ? <><RefreshCw size={15} aria-hidden="true" /> Change Status</> : <TenantPill value={status} />}</button>
 }
 
-export function TenantStatusConfirm({ row, targets, initialStatus = '', preview, actor, close, saved, commit, title = 'Change Tenant Status', fixedStatus }) {
+// What the tenant status means for invoicing.
+const effects = {
+  Active: 'Invoicing is enabled: the tenant can send, receive and report invoices once its Grant is active and a plan is chosen.',
+  Suspended: 'Invoicing is disabled. Users can still sign in and view data, but cannot send, receive or report invoices.',
+  Archived: 'The tenant is closed. History stays read-only and invoicing is disabled.',
+}
+
+export function TenantStatusConfirm({ row, targets, initialStatus = '', preview, actor, close, saved, commit, title = 'Change Status', fixedStatus }) {
   const tenantId = preview ? row.id : tenantIdOf(row)
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  const [status,setStatus] = useState(initialStatus)
+  const [status,setStatus] = useState(initialStatus || (targets.length === 1 ? targets[0] : ''))
   const [reason,setReason] = useState('')
   async function submit(event) {
     event.preventDefault()
@@ -52,9 +44,13 @@ export function TenantStatusConfirm({ row, targets, initialStatus = '', preview,
   }
   return <UserDialog title={title} showClose className="tenant-refined-status" close={close}
     label={fixedStatus ? 'Confirm' : 'Confirm Status Change'} busy={busy} submitDisabled={!targets.includes(status) || !reason.trim()} error={error} submit={submit}>
-    <dl className="tenant-status-summary"><div><dt>Tenant name</dt><dd>{companyName(row)}</dd></div><div><dt>Tenant ID</dt><dd>{tenantId}</dd></div><div><dt>Current status</dt><dd><TenantPill value={tenantDisplayStatus(row)} /></dd></div></dl>
-    {fixedStatus ? <p>New status <TenantPill value={status} /></p> : <label>New status<select name="status" required value={status} onChange={event=>setStatus(event.target.value)}><option value="">Select status</option>{targets.map(value=><option key={value}>{value}</option>)}</select></label>}
-    <label>Reason for change<textarea name="reason" required rows={3} maxLength={500} value={reason} onChange={event=>setReason(event.target.value)} /></label>
-    {status==='Suspended'&&<p className="status-warning">{preview ? 'Suspension will update this tenant in the preview.' : 'Confirm that this tenant should be suspended.'}</p>}
+    <div className="tenant-status-who"><div><strong>{companyName(row)}</strong><small>{tenantDisplayId(row)}</small></div><TenantPill value={tenantDisplayStatus(row)} /></div>
+    {tenantDisplayStatus(row) === 'Pending Approval' && <p className="tenant-status-note">Group TRN (from EmaraTax): <strong>{groupTrnOf(row) || '—'}</strong></p>}
+    {fixedStatus ? <p className="tenant-status-note">New status: <TenantPill value={status} /></p> : <div className="tenant-status-choices" role="radiogroup" aria-label="New status">
+      <span>New status</span>
+      <div>{targets.map(value => <label key={value}><input type="radio" name="status" value={value} required checked={status === value} onChange={() => setStatus(value)} />{value}</label>)}</div>
+    </div>}
+    <label>Reason<textarea name="reason" required rows={3} maxLength={500} placeholder="Why is the status changing?" value={reason} onChange={event=>setReason(event.target.value)} /></label>
+    {effects[status] && <p className={status === 'Active' ? 'tenant-status-note' : 'status-warning'}>{effects[status]}</p>}
   </UserDialog>
 }

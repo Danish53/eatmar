@@ -1,11 +1,9 @@
-﻿import { useState } from 'react'
+﻿import { Fragment, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Eye, Mail, Pencil, Search } from 'lucide-react'
+import { Eye, Pencil, Search } from 'lucide-react'
 import { TenantStatusConfirm, TenantStatusControl } from '../features/tenants/TenantStatusControl.jsx'
-import { groupHref } from '../features/tenants/groupMembership.js'
-import { groupsApi } from '../features/tenants/tenantFlowData.js'
-import { TenantInviteActionDialog, TenantRowMenu } from '../features/tenants/TenantRowMenu.jsx'
-import { invitationWindow, inviteStatusText, tenantDisplayId, useInviteClock } from '../features/tenants/tenantInvitation.js'
+import { TaxGroupCell, TaxIdentity } from '../features/tenants/TaxGroupCells.jsx'
+import { TenantRowMenu } from '../features/tenants/TenantRowMenu.jsx'
 import { TenantEditorDialog } from '../features/tenants/TenantEditor.jsx'
 import { canEditTenant, managedStatusTargets } from '../features/tenants/tenantDirectoryModel.js'
 import PreviewTenantDirectory from '../features/tenants/PreviewTenantDirectory.jsx'
@@ -13,18 +11,17 @@ import TenantPill from '../features/tenants/TenantPill.jsx'
 import '../styles/tenantDirectory.css'
 import DataTable from '../components/DataTable.jsx'
 import { readManagedAccount } from '../features/users/api.js'
-import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
 import { emirates, formatTenantDate, steps, tenantPageSizes } from '../features/tenants/model.js'
 import { tenantBase, tenantStatuses, useLocalTenants } from '../features/tenants/localTenantState.js'
-import { isTenantPreview, resourceRows, sourceLabel, tenantDisplayStatus, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
+import { isTenantPreview, resourceRows, tenantDisplayId, tenantDisplayStatus, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
 import '../styles/tenants.css'
 import '../styles/superAdminTenants.css'
 
 export { TenantPill }
 
 const fields = [
-  ['tenantNumber', 'Tenant ID'], ['name', 'Company Name'], ['trn', 'TRN'], ['tin', 'TIN'], ['participant', 'Participant ID'], ['emirate', 'Emirate'], ['status', 'Status'],
-  ['group', 'Group'], ['source', 'Source'], ['grant', 'Grant Status'], ['plan', 'Plan'], ['invoices', 'Usage This Month'], ['joined', 'Joined Date'], ['actions', 'Actions'],
+  ['tenantNumber', 'Tenant ID'], ['name', 'Company Name'], ['trn', 'TRN / TIN'], ['participant', 'Participant ID'], ['emirate', 'Emirate'],
+  ['taxGroup', 'Tax Group'], ['plan', 'Plan'], ['invoices', 'Total Invoices'], ['grant', 'Grant Status'], ['status', 'Status'], ['joined', 'Joined Date'], ['actions', 'Actions'],
 ]
 const filters = [['status', 'Status', tenantStatuses], ['emirate', 'Emirate', emirates], ['plan', 'Plan', ['Starter', 'Group', 'Trial']], ['stage', 'Onboarding Stage', [...steps, 'Pending Approval', 'Complete']]]
 const isUuid = (id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
@@ -39,17 +36,14 @@ function ManagedTenantDirectory() {
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
   const local = useLocalTenants()
-  const now = useInviteClock()
   const preview = isTenantPreview()
   const account = readManagedAccount()
   const targetsFor = (row) => managedStatusTargets(tenantDisplayStatus(row), (permission) => account?.permissions?.includes(permission))
-  const canInvite = preview || account?.permissions?.includes('tenants:onboard')
   const search = params.get('search') ?? params.get('q') ?? ''
   const page = Math.max(1, Math.floor(Number(params.get('page')) || 1))
   const limit = tenantPageSizes.includes(Number(params.get('limit'))) ? Number(params.get('limit')) : 10
   const query = new URLSearchParams({ search, ...Object.fromEntries(filters.map(([key]) => [key, params.get(key) ?? ''])), page: String(page), limit: String(limit) })
-  if (params.get('group')) query.set('group', params.get('group'))
-  const availableGroups = resourceRows(useTenantResource(preview ? null : groupsApi, revision).data)
+  for (const key of ['taxGroup', 'groupTrn']) if (params.get(key)) query.set(key, params.get(key))
   if (query.get('status') === 'Onboarding') query.set('status', 'In Onboarding')
   const { data, error } = useTenantResource(preview ? null : tenantsApi + '?' + query, revision)
   const filtered = preview ? local.filter((row) =>
@@ -79,19 +73,16 @@ function ManagedTenantDirectory() {
 
   const columns = fields.map(([id, label]) => ({
     id, label, render: (row) => {
-      const values = { participant: row.participantId ?? row.participant, source: sourceLabel(row.source), plan: row.subscription?.status === 'Trial' ? 'Trial' : row.subscription?.plan?.name ?? row.subscription?.planName ?? row.plan, invoices: row.invoicesThisMonth ?? row.invoices }
+      const values = { participant: row.participantId ?? row.participant, plan: row.subscription?.status === 'Trial' ? 'Trial' : row.subscription?.plan?.name ?? row.subscription?.planName ?? row.plan, invoices: row.totalInvoices ?? row.invoices }
       if (id === 'tenantNumber') return tenantDisplayId(row)
-      const invite = invitationWindow(row, now)
-      if (id === 'status') return row.status === 'Invited' ? <div className="super-tenant-row-name"><TenantPill value="Invited" /><small className="tenant-muted">{inviteStatusText(invite)}</small></div> : <TenantStatusControl row={row} targets={targetsFor(row)} select={(initialStatus) => setDialog({ type: 'status', row, initialStatus })} />
-      if (id === 'group') {
-        const group = row.group ?? availableGroups.find(item => item.id === row.groupId)
-        return group ? <Link to={groupHref(group.id)}>{group.name}</Link> : <span className="tenant-muted">No</span>
-      }
+      if (id === 'status') return <TenantStatusControl row={row} targets={targetsFor(row)} select={(initialStatus) => setDialog({ type: 'status', row, initialStatus })} />
+      if (id === 'trn') return <TaxIdentity tenant={row} />
+      if (id === 'taxGroup') return <TaxGroupCell tenant={row} />
       if (id === 'plan') return values.plan ?? <span className="tenant-muted">No</span>
       if (id === 'actions') return <div className="tenant-invite-row-actions"><Link className="tenant-row-action" to={tenantBase + '/' + encodeURIComponent(row.tenantId)} state={{ listUrl }} aria-label={'View ' + row.name}><Eye size={15} aria-hidden="true" /></Link>
         {canEditTenant(row, account?.permissions?.includes('tenants:edit')) && <button type="button" className="tenant-row-action" aria-label={'Edit ' + row.name} onClick={() => setDialog({ type: 'edit', row })}><Pencil size={15} aria-hidden="true" /></button>}
         <TenantRowMenu row={row} href={tenantBase + '/' + encodeURIComponent(row.tenantId)} state={{ listUrl }} targets={targetsFor(row)}
-          onStatus={initialStatus => setDialog({ type: 'status', row, initialStatus })} onInvite={type => setDialog({ type, row })} mayInvite={canInvite} now={now} /></div>
+          onStatus={initialStatus => setDialog({ type: 'status', row, initialStatus })} /></div>
       if (id === 'grant') return <TenantPill value={row.grant?.status ?? row.grantStatus ?? (['In Onboarding', 'Pending Approval'].includes(row.status) ? 'Pending' : undefined)} />
       if (id === 'joined') return formatTenantDate(row.joinedAt ?? row.joined)
       if (id !== 'name') return values[id] ?? row[id] ?? '—'
@@ -106,14 +97,15 @@ function ManagedTenantDirectory() {
 
   return <div className="tenants-view tenant-directory super-tenants">
     <header className="page-heading"><div><h1>Tenant Management</h1></div>
-      {canInvite && <button className="tenant-primary" type="button" onClick={() => setDialog({ type: 'invite' })}><Mail size={15} aria-hidden="true" /> Send Invite</button>}
     </header>
     {notice && <p className="company-success" role="status">{notice}</p>}
     <section className="panel tenant-list-panel">
       <div className="tenant-toolbar">
         <label className="tenant-search super-tenant-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search by company name, email, TRN, TIN or Participant ID" placeholder="Search tenants" value={search} onChange={(event) => change('search', event.target.value)} /></label>
-        <div className="tenant-filters"><label>Group<select value={params.get('group') ?? ''} onChange={event => change('group', event.target.value)}><option value="">All Groups</option>{availableGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}<option value="none">No Group</option></select></label>{filters.map(([key, label, values]) => <label key={key}>{label}<select value={query.get(key)} onChange={(event) => change(key, event.target.value)}><option value="">All</option>{values.map((value) => <option key={value}>{value}</option>)}</select></label>)}</div>
+        <div className="tenant-filters">{filters.map(([key, label, values], index) => <Fragment key={key}><label>{label}<select value={query.get(key)} onChange={(event) => change(key, event.target.value)}><option value="">All</option>{values.map((value) => <option key={value}>{value}</option>)}</select></label>
+          {index === 0 && <label>Tax Group<select value={params.get('taxGroup') ?? ''} onChange={event => change('taxGroup', event.target.value)}><option value="">All</option><option value="in">In Tax Group</option><option value="out">Not in Tax Group</option></select></label>}</Fragment>)}</div>
       </div>
+      {params.get('groupTrn') && <p className="tenant-muted" role="status">Showing members of Group TRN {params.get('groupTrn')} · <button type="button" className="tenant-link-button" onClick={() => change('groupTrn', '')}>Show all tenants</button></p>}
       {error ? <div className="tenant-message"><p role="alert">Could not load tenants. Retry.</p><p className="tenant-muted">{error.message}</p><button type="button" className="tenant-secondary" onClick={() => refresh((value) => value + 1)}>Retry</button></div> :
         <div aria-busy={loading}><DataTable className="tenant-table" label="Tenants" columns={loading ? columns.map((column) => ({ ...column, render: () => <span className="tenant-skeleton" /> })) : columns} rows={loading ? [{ id: 1 }, { id: 2 }, { id: 3 }] : rows}
           emptyMessage={search || filters.some(([key]) => query.get(key)) ? 'No tenants match your filters.' : 'No tenants yet — tenants appear here after a business appoints this ASP in EmaraTax and approves the app.'} /></div>}
@@ -124,7 +116,5 @@ function ManagedTenantDirectory() {
     </section>
     {dialog?.type === 'status' && <TenantStatusConfirm row={dialog.row} targets={targetsFor(dialog.row)} initialStatus={dialog.initialStatus} actor={account?.name} close={() => setDialog(null)} saved={complete} />}
     {dialog?.type === 'edit' && <TenantEditorDialog tenantId={dialog.row.tenantId} providedTenant={dialog.row} close={() => setDialog(null)} saved={complete} />}
-    {dialog?.type === 'invite' && <TenantInviteDialog close={() => setDialog(null)} saved={complete} />}
-    {['resend', 'revoke-invite', 'delete-invite'].includes(dialog?.type) && <TenantInviteActionDialog type={dialog.type} row={dialog.row} close={() => setDialog(null)} saved={complete} />}
   </div>
 }

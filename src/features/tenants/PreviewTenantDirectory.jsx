@@ -1,64 +1,87 @@
 ﻿import { useState } from 'react'
-import { Building2, ClipboardList, Eye, Pencil, Layers3, Search, ShieldCheck, ShieldOff } from 'lucide-react'
+import { Building2, ClipboardList, Eye, Pencil, Layers3, ShieldCheck, ShieldOff } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/FoundationUI.jsx'
 import DataTable from '../../components/DataTable.jsx'
-import { canEditTenant } from './tenantDirectoryModel.js'
-import { TenantInviteActionDialog, TenantRowMenu } from './TenantRowMenu.jsx'
-import { invitationWindow, inviteStatusText, tenantDisplayId, useInviteClock } from './tenantInvitation.js'
+import { CopyValue } from './TenantDetailCards.jsx'
+import { TenantRowMenu } from './TenantRowMenu.jsx'
 import TenantPill from './TenantPill.jsx'
 import { TenantStatusConfirm, TenantStatusControl } from './TenantStatusControl.jsx'
 import { TenantEditorDialog } from './TenantEditor.jsx'
-import TenantInviteDialog from './TenantInviteDialog.jsx'
-import { activeGroups, groupFor, groupHref, usePreviewGroups } from './groupMembership.js'
+import { groupTrnOf, vatTrnOf } from './taxGroup.js'
+import { TaxGroupCell, TaxIdentity } from './TaxGroupCells.jsx'
 import { tenantBase, tenantStatuses, useLocalTenants } from './localTenantState.js'
-import { companyName, companyType, pendingStatuses, previewTargets } from './tenantDirectoryModel.js'
+import { canEditTenant, companyName, companyType, listStage, pendingStatuses, previewTargets } from './tenantDirectoryModel.js'
 import { readCommercial } from '../billing/commercialPreview.js'
-import { billingMonth } from '../billing/commercialFixtures.js'
 import { tenantCommercial } from '../billing/commercialModel.js'
-import { emirates, formatTenantDate, steps, tenantPageSizes } from './model.js'
-import { sourceLabel, tenantDisplayStatus } from './tenantFlowData.js'
+import { formatTenantDate } from './model.js'
+import { tenantDisplayId, tenantDisplayStatus } from './tenantFlowData.js'
+
+const pageSize = 10
+const count = new Intl.NumberFormat('en-AE')
+const emirateOptions = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Ras Al Khaimah', 'Fujairah', 'Umm Al Quwain']
+const planOptions = ['No Plan', 'Starter', 'Group']
+const stageOptions = ['EmaraTax appointment', 'Grant created', 'Pending Approval', 'Active']
+const filterKeys = ['search', 'q', 'status', 'taxGroup', 'groupTrn', 'emirate', 'plan', 'stage']
+const isGroupRow = row => groupTrnOf(row) && row.vatGroup.representativeId === row.id
+const grantOf = row => {
+  const status = row.grant?.status ?? row.grantStatus
+  return ['Active', 'Revoked'].includes(status) ? status : ''
+}
 
 export default function PreviewTenantDirectory() {
   const data = readCommercial()
-  const groups = activeGroups(usePreviewGroups())
-  const now = useInviteClock()
   const records = useLocalTenants().map((row) => {
-    const { subscription, plan } = tenantCommercial(data, row.id)
-    const usage = data.usage.find(item => item.entityId === row.id && item.month === billingMonth)
-    return { ...row, group: groupFor(groups, row.id), invoicesThisMonth: usage ? usage.ar + usage.ap : row.status === 'Invited' ? 0 : undefined, plan: plan?.name, trial: subscription?.status === 'Trial' }
+    const { plan } = tenantCommercial(data, row.id)
+    const usage = data.usage.filter(item => item.entityId === row.id)
+    // All recorded invoices, sent and received.
+    return { ...row, plan: plan?.name, totalInvoices: usage.length ? count.format(usage.reduce((sum, item) => sum + item.ar + item.ap, 0)) : '—' }
   })
   const [params, setParams] = useSearchParams()
   const [dialog, setDialog] = useState(null)
   const [notice, setNotice] = useState('')
   const { state } = useLocation()
-  const { search = '', type = '', status = '' } = Object.fromEntries(params)
-  const limit = tenantPageSizes.includes(Number(params.get('limit'))) ? Number(params.get('limit')) : 10
-  const planNames = [...new Set(data.plans.map(plan => plan.name))]
-  if (records.some(row => row.trial)) planNames.push('Trial')
-  const sourceOptions = [['', 'All'], ...[...new Set(records.map(row => row.source).filter(Boolean))].map(source => [source, sourceLabel(source)])]
-  const legacyFilters = [['emirate', 'Emirate', emirates], ['plan', 'Plan', planNames], ['stage', 'Onboarding stage', [...steps, 'Pending Approval', 'Complete']]]
-  const query = (search || params.get('q') || '').trim().toLowerCase()
-  const groupFilter = params.get('group')
+  const search = params.get('search') ?? params.get('q') ?? ''
+  const query = search.trim().toLowerCase()
+  const value = key => params.get(key) ?? ''
+  const groupTrn = value('groupTrn')
+  const taxGroup = groupTrn ? 'in' : value('taxGroup')
+  // A group appears once, as its Representative. The other members are listed in the Entities tab of that group.
+  const listedUnder = row => groupTrnOf(row) && row.vatGroup.representativeId !== row.id
+    && records.some(item => item.id === row.vatGroup.representativeId && groupTrnOf(item) === groupTrnOf(row))
+  const searchable = row => [tenantDisplayId(row), companyName(row), vatTrnOf(row), row.tin, row.participantId ?? row.participant]
+  const textMatch = row => !query || searchable(row).some(text => String(text ?? '').toLowerCase().includes(query))
+    || (groupTrnOf(row) && records.some(item => listedUnder(item) && groupTrnOf(item) === groupTrnOf(row) && searchable(item).some(text => String(text ?? '').toLowerCase().includes(query))))
+  const hiddenMembers = records.filter(listedUnder).length
   const matches = records.filter((row) => {
-    if (groupFilter && (groupFilter === 'none' ? row.group : row.group?.id !== groupFilter)) return false
-    return (!type || companyType(row) === type) && (!status || tenantDisplayStatus(row) === status) && (!params.get('source') || row.source === params.get('source'))
-      && legacyFilters.every(([key]) => !params.get(key) || (key === 'plan' && params.get(key) === 'Trial' ? row.trial : row[key] === params.get(key)))
-      && [companyName(row), row.email, row.contactEmail, row.trn, row.tin, row.participantId ?? row.participant].some((value) => String(value ?? '').toLowerCase().includes(query))
+    if (listedUnder(row)) return false
+    const group = groupTrnOf(row)
+    if (taxGroup === 'in' ? !group || groupTrn && group !== groupTrn : taxGroup === 'out' && group) return false
+    return (!value('status') || tenantDisplayStatus(row) === value('status'))
+      && (!value('emirate') || row.emirate === value('emirate'))
+      && (!value('plan') || (value('plan') === 'No Plan' ? !row.plan : row.plan === value('plan')))
+      && (!value('stage') || listStage(row) === value('stage'))
+      && textMatch(row)
   }).sort((a, b) => (b.joinedAt ?? '').localeCompare(a.joinedAt ?? ''))
-  const pages = Math.max(1, Math.ceil(matches.length / limit))
+  const groups = new Map()
+  for (const row of records) {
+    const trn = groupTrnOf(row)
+    if (trn) groups.set(trn, { name: row.vatGroup.name, members: (groups.get(trn)?.members ?? 0) + 1 })
+  }
+  const filtering = filterKeys.some(key => params.get(key))
+  const pages = Math.max(1, Math.ceil(matches.length / pageSize))
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('page')) || 1)))
   const listUrl = tenantBase + (params.size ? '?' + params : '')
-  const parentNames = new Map(records.map((row) => [row.id, companyName(row)]))
   const route = (row) => tenantBase + '/' + encodeURIComponent(row.id)
 
-  function update(key, value) {
-    const next = new URLSearchParams(params)
-    if (key !== 'page') next.delete('page')
-    if (key === 'search') next.delete('q')
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next, { replace: key === 'search' })
+  function update(key, next) {
+    const updated = new URLSearchParams(params)
+    if (key !== 'page') updated.delete('page')
+    if (key === 'search') updated.delete('q')
+    if (key === 'taxGroup') updated.delete('groupTrn')
+    if (next) updated.set(key, next)
+    else updated.delete(key)
+    setParams(updated, { replace: key === 'search' })
   }
 
   function open(type, row, initialStatus) { setDialog({ type, row, initialStatus }) }
@@ -71,37 +94,34 @@ export default function PreviewTenantDirectory() {
     ['Subsidiaries', records.filter((row) => companyType(row) === 'Subsidiary').length, Layers3],
   ]
   const columns = [
-    { id: 'tenantNumber', label: 'Tenant ID', render: tenantDisplayId },
-    { id: 'name', label: 'Company Name', render: (row) => <div className="tenant-directory-company"><div className="super-tenant-row-name"><Link to={route(row)} state={{ listUrl }}>{companyName(row)}</Link>
-      {parentNames.has(row.parentId) && <small>Subsidiary of {parentNames.get(row.parentId)}</small>}
-      </div></div> },
-    { id: 'trn', label: 'TRN', render: (row) => row.trn || '—' },
-    { id: 'tin', label: 'TIN', render: (row) => row.tin || '—' },
-    { id: 'participant', label: 'Participant ID', render: (row) => (row.participantId ?? row.participant) || '—' },
+    { id: 'name', label: 'Tenant', render: row => <div className="tenant-cell"><strong><Link to={route(row)} state={{ listUrl }}>{companyName(row)}</Link></strong><small>{tenantDisplayId(row)}</small></div> },
+    { id: 'trn', label: 'TRN / TIN', render: (row) => <TaxIdentity tenant={row} /> },
+    { id: 'participant', label: 'Participant ID', render: row => isGroupRow(row) ? <span className="tenant-muted" title="A group has no Participant ID of its own. Each entity has its own.">Per entity</span> : <CopyValue value={row.participantId ?? row.participant} label={'Participant ID for ' + companyName(row)} /> },
     { id: 'emirate', label: 'Emirate', render: (row) => row.emirate || '—' },
-    { id: 'status', label: 'Status', render: (row) => row.status === 'Invited' ? <div className="super-tenant-row-name"><TenantPill value="Invited" /><small className="tenant-muted">{inviteStatusText(invitationWindow(row, now))}</small></div> : <TenantStatusControl row={row} targets={previewTargets(row)} select={(next) => open('status', row, next)} /> },
-    { id: 'group', label: 'Group', render: row => row.group ? <Link to={groupHref(row.group.id)}>{row.group.name}</Link> : <span className="tenant-muted">No</span> },
-    { id: 'source', label: 'Source', render: (row) => ['EmaraTax','EmaraTax appointment','Invite','API'].includes(row.source) ? sourceLabel(row.source) : '—' },
-    { id: 'grant', label: 'Grant Status', render: (row) => <TenantPill value={row.grant?.status ?? row.grantStatus ?? (row.status === 'Invited' ? undefined : 'Pending')} /> },
+    { id: 'taxGroup', label: 'Tax Group', render: row => <TaxGroupCell tenant={row} /> },
     { id: 'plan', label: 'Plan', render: (row) => row.plan || <span className="tenant-muted">No</span> },
-    { id: 'invoices', label: 'Usage This Month', render: (row) => row.invoicesThisMonth ?? row.invoices ?? '—' },
+    { id: 'invoices', label: 'Total Invoices', render: (row) => row.totalInvoices },
+    { id: 'grant', label: 'Grant Status', render: (row) => grantOf(row) ? <TenantPill value={grantOf(row)} /> : <span className="tenant-muted">—</span> },
+    { id: 'status', label: 'Status', render: (row) => <TenantStatusControl row={row} targets={previewTargets(row)} select={(next) => open('status', row, next)} /> },
     { id: 'joinedAt', label: 'Joined Date', render: (row) => formatTenantDate(row.joinedAt ?? row.joined) },
     { id: 'actions', label: 'Actions', render: row => <div className="tenant-invite-row-actions">
       <Link className="tenant-row-action" to={route(row)} state={{ listUrl }} aria-label={'View ' + companyName(row)}><Eye size={15} aria-hidden="true" /></Link>
-      {canEditTenant(row, true) && <button type="button" className="tenant-row-action" aria-label={'Edit ' + companyName(row)} onClick={() => open('edit', row)}><Pencil size={15} aria-hidden="true" /></button>}
-      <TenantRowMenu row={row} href={route(row)} state={{ listUrl }} targets={previewTargets(row)} onStatus={next => open('status', row, next)} onInvite={type => open(type, row)} mayInvite now={now} />
+      <button type="button" className="tenant-row-action" aria-label={'Edit ' + companyName(row)} disabled={!canEditTenant(row, true)} onClick={() => open('edit', row)}><Pencil size={15} aria-hidden="true" /></button>
+      <TenantRowMenu row={row} href={route(row)} state={{ listUrl }} targets={previewTargets(row)} onStatus={next => open('status', row, next)} />
     </div> },
   ]
-  const select = (key, label, value, options) => <label key={key}>{label}<select value={value} onChange={(event) => update(key, event.target.value)}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-  const options = (values) => [['', 'All'], ...values.map((value) => [value, value])]
+  const select = (key, label, current, all, options) => <label>{label}<select value={current} onChange={(event) => update(key, event.target.value)}>
+    <option value="">{all}</option>{options.map(option => <option key={option}>{option}</option>)}</select></label>
+  const clearButton = <button type="button" className="tenant-link-button tenant-clear-filters" onClick={() => setParams({})}>Clear all filters</button>
   function exportCsv() {
     const cell = value => {
       const text = String(value ?? '')
       return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"'
     }
-    const values = matches.map(row => [tenantDisplayId(row), companyName(row), row.trn, row.tin, row.participantId ?? row.participant, row.emirate, tenantDisplayStatus(row),
-      row.group?.name ?? 'No', sourceLabel(row.source), row.grant?.status ?? row.grantStatus, row.plan ?? 'No', row.invoicesThisMonth, row.joinedAt ?? row.joined])
-    const csv = [columns.filter(column => column.id !== 'actions').map(column => column.label), ...values].map(row => row.map(cell).join(',')).join('\r\n')
+    const values = matches.map(row => [tenantDisplayId(row), companyName(row), vatTrnOf(row), row.tin, row.participantId ?? row.participant, row.emirate,
+      !groupTrnOf(row) ? 'Individual' : row.vatGroup.representativeId === row.id ? 'Group - Representative' : 'Group - Member', row.plan ?? 'No', row.totalInvoices, grantOf(row) || '—', tenantDisplayStatus(row), formatTenantDate(row.joinedAt ?? row.joined)])
+    const heads = ['Tenant ID', 'Company Name', 'TRN', 'TIN', 'Participant ID', 'Emirate', 'Tax Group', 'Plan', 'Total Invoices', 'Grant Status', 'Status', 'Joined Date']
+    const csv = [heads, ...values].map(row => row.map(cell).join(',')).join('\r\n')
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
@@ -112,33 +132,38 @@ export default function PreviewTenantDirectory() {
   return <div className="tenants-view tenant-directory super-tenants">
     <PageHeader title="Tenant Management" actions={<div className="tenant-actions">
       <button className="tenant-secondary" type="button" onClick={exportCsv}>Export CSV</button>
-      <button className="tenant-primary" type="button" onClick={() => open('invite')}>Send Invite</button>
     </div>} />
     {(notice || state?.notice) && <p role="status" className="company-success">{notice || state.notice}</p>}
     <dl className="phase-tenant-kpis">{metrics.map(([label, count, Icon]) => <div className="panel" key={label}><dt><Icon size={14} aria-hidden="true" />{label}</dt><dd>{count}</dd></div>)}</dl>
     <section className="panel tenant-list-panel">
-      <div className="phase-tenant-toolbar">
-        <div className="company-view-switch" role="group" aria-label="Tenant type tabs">{[['', 'All Tenants'], ['Parent Company', 'Parent Companies'], ['Subsidiary', 'Subsidiaries']].map(([id, label]) => <button key={id} type="button" aria-pressed={type === id} onClick={() => update('type', id)}>{label}</button>)}</div>
-        <label className="tenant-search super-tenant-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search by company name, email, TRN, TIN or Participant ID" placeholder="Search tenants" value={search || params.get('q') || ''} onChange={(event) => update('search', event.target.value)} /></label>
+      <div className="tenant-filters phase-tenant-filters tenant-list-filters">
+        <label className="tenant-list-search">Search<input type="search" placeholder="Search Tenant ID, Company, TRN, TIN, Participant ID" value={search} onChange={(event) => update('search', event.target.value)} /></label>
+        {select('status', 'Status', value('status'), 'All Statuses', tenantStatuses)}
+        <label>Tax Group<select value={taxGroup} onChange={event => update('taxGroup', event.target.value)}>
+          <option value="">All Tenants</option><option value="out">Individual</option><option value="in">Group</option></select></label>
+        {taxGroup === 'in' && <label>Group<select aria-label="Group" value={groupTrn} onChange={event => update('groupTrn', event.target.value)}>
+          <option value="">All groups</option>{[...groups].map(([trn, group]) => <option key={trn} value={trn}>{(group.name || 'Tax Group') + ' · ' + group.members + ' entities'}</option>)}
+        </select></label>}
+        {select('emirate', 'Emirate', value('emirate'), 'All Emirates', emirateOptions)}
+        {select('plan', 'Plan', value('plan'), 'All Plans', planOptions)}
+        {select('stage', 'Onboarding Stage', value('stage'), 'All Stages', stageOptions)}
+        {filtering && clearButton}
       </div>
-      <div className="tenant-filters phase-tenant-filters">
-        {select('status', 'Status', status, options([...tenantStatuses, 'Disconnected']))}
-        {select('group', 'Group', groupFilter ?? '', [['', 'All Groups'], ...groups.map(group => [group.id, group.name]), ['none', 'No Group']])}
-        {select('source', 'Source', params.get('source') ?? '', sourceOptions)}
-        {legacyFilters.map(([key, label, values]) => select(key, label, params.get(key) ?? '', options(values)))}
-        <button type="button" className="tenant-secondary" onClick={() => setParams({})}>Clear filters</button>
-      </div>
-      <DataTable className="tenant-table phase-tenant-table" label="Tenants" columns={columns} rows={matches.slice((page - 1) * limit, page * limit)} emptyMessage={records.length ? "No tenants match your filters." : "No tenants yet — tenants appear here after a business appoints this ASP in EmaraTax and approves the app."} />
-      <footer className="tenant-pagination"><div className="tenant-page-summary"><span>{matches.length} tenants · Page {page} of {pages}</span>
-        <label>Rows <select aria-label="Rows per page" value={limit} onChange={(event) => update('limit', event.target.value)}>{tenantPageSizes.map((size) => <option key={size}>{size}</option>)}</select></label>
-      </div>
-        <div className="tenant-page-controls"><button type="button" disabled={page <= 1} onClick={() => update('page', page - 1)}>Previous</button><button type="button" disabled={page >= pages} onClick={() => update('page', page + 1)}>Next</button></div>
-      </footer>
+      <p className="tenant-muted tenant-list-count" role="status">{matches.length + (matches.length === 1 ? ' tenant' : ' tenants')}{hiddenMembers > 0 && ' · ' + hiddenMembers + ' more group entities are listed inside their group’s Representative'}</p>
+      {matches.length ? <>
+        <p className="tenant-muted tenant-list-scroll-hint">Scroll sideways to see all columns →</p>
+        <DataTable className="tenant-table phase-tenant-table tenant-list-table" label="Tenants" columns={columns} rows={matches.slice((page - 1) * pageSize, page * pageSize)} />
+        <footer className="tenant-pagination">
+          <span>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, matches.length)} of {matches.length} {matches.length === 1 ? 'tenant' : 'tenants'}</span>
+          <div className="tenant-page-controls"><button type="button" disabled={page <= 1} onClick={() => update('page', page - 1)}>Previous</button>
+            {Array.from({ length: pages }, (_, index) => index + 1).map(number => <button type="button" key={number} aria-current={number === page ? 'page' : undefined} onClick={() => update('page', number)}>{number}</button>)}
+            <button type="button" disabled={page >= pages} onClick={() => update('page', page + 1)}>Next</button></div>
+        </footer>
+      </> : <div className="tenant-list-empty">{records.length ? <><p>No tenants match these filters.</p>{filtering && clearButton}</>
+        : <><p>No tenants yet.</p><p className="tenant-muted">Tenants appear here once a business appoints the ASP in EmaraTax.</p></>}</div>}
     </section>
-    {['resend', 'revoke-invite', 'delete-invite'].includes(dialog?.type) && <TenantInviteActionDialog type={dialog.type} row={dialog.row} close={() => setDialog(null)} saved={saved} />}
     {dialog?.type === 'status' && <TenantStatusConfirm row={dialog.row} targets={previewTargets(dialog.row)} initialStatus={dialog.initialStatus} preview close={() => setDialog(null)} saved={saved} />}
     {dialog?.type === 'edit' && <TenantEditorDialog tenantId={dialog.row?.id} close={() => setDialog(null)} saved={saved} />}
-    {dialog?.type === 'invite' && <TenantInviteDialog close={() => setDialog(null)} saved={saved} />}
 
   </div>
 }

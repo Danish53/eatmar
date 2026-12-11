@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { groupTrnOf } from '../features/tenants/taxGroup.js'
 import { Lock } from 'lucide-react'
 import { Navigate, useParams } from 'react-router-dom'
 import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
@@ -35,15 +36,16 @@ function BusinessWizard({ tenantId }) {
     const registryCompany = registry ? Object.fromEntries(['legalName', 'licence', 'licenceExpiry', 'legalType', 'legalId', 'authority', 'address', 'emirate'].filter((key) => registry[key] != null).map((key) => [key, registry[key]])) : {}
     return <WizardForm tenantId={tenantId} initial={{ ...data, legalName: registry?.legalName ?? data.company?.legalName ?? data.legalName,
       company: { ...registryCompany, ...data.company }, tax: { tin: registry?.tin, trn: registry?.trn, vatRegistered: Boolean(registry?.trn), ...data.tax },
+      vatGroup: registry?.vatGroup ?? data.vatGroup,
       missingRegistry: !registry && !data.registryLoaded }} />
   }
-  if (tenant?.invitation && !tenant.onboarding) return <Navigate to={'/onboarding/invitation/' + tenant.invitation.id} replace />
   if (tenant?.onboarding) return <Navigate to={'/onboarding/application/' + tenant.onboarding.id} replace />
-  if (!tenant) return <main className="tenant-message" role="alert">Invitation not found in this browser.</main>
+  if (!tenant) return <main className="tenant-message" role="alert">Tenant not found in this browser.</main>
   return <WizardForm tenantId={tenantId} initial={{
     legalName: tenant.name, step: tenant.onboardingStep, status: tenant.status,
     company: { email: tenant.email, ...tenant.profile },
-    tax: { tin: tenant.tin ?? tenant.expectedTin, trn: tenant.trn, vatRegistered: tenant.vatRegistered, groupMember: tenant.vatGroup?.member, groupName: tenant.vatGroup?.name, representativeTrn: tenant.vatGroup?.representativeTrn },
+    tax: { tin: tenant.tin ?? tenant.expectedTin, trn: tenant.trn, vatRegistered: tenant.vatRegistered },
+    vatGroup: tenant.vatGroup,
     structure: { branches: tenant.branches, locations: tenant.locations, defaultLocation: tenant.profile?.defaultLocation, voluntaryIntraGroup: tenant.voluntaryIntraGroup },
     users: { invited: Boolean(tenant.users.length), email: tenant.users[0]?.email },
   }} />
@@ -71,7 +73,8 @@ function WizardForm({ tenantId, initial }) {
   const mandates = network.data?.mandates ?? network.data
   const networkReady = mandates?.fta === 'Active' && mandates?.peppol === 'Active' && mandates?.smp === 'Published'
   const id = draft.tax.tin && /^[0-9]{10}$/.test(draft.tax.tin) ? participantId(draft.tax.tin) : ''
-  const flags = { vat: Boolean(draft.tax.vatRegistered), group: Boolean(draft.tax.groupMember) }
+  const flags = { vat: Boolean(draft.tax.vatRegistered) }
+  const groupTrn = groupTrnOf(initial)
   const locations = draft.structure.locations ?? []
   const branches = draft.structure.branches ?? []
 
@@ -86,7 +89,6 @@ function WizardForm({ tenantId, initial }) {
     return {
       ...(!/^[0-9]{10}$/.test(tax.tin ?? '') ? { tin: 'Enter a 10-digit TIN.' } : {}),
       ...(tax.vatRegistered && !/^1[0-9]{12}03$/.test(tax.trn ?? '') ? { trn: 'Enter 15 digits starting with 1 and ending with 03.' } : {}),
-      ...(tax.groupMember && !/^1[0-9]{12}03$/.test(tax.representativeTrn ?? '') ? { representativeTrn: 'Enter the representative’s 15-digit TRN.' } : {}),
     }
   }
 
@@ -115,7 +117,7 @@ function WizardForm({ tenantId, initial }) {
         setSubmitted(true)
         return
       } else if (step !== 5) {
-        const payloads = [draft.company, { ...draft.tax, trn: flags.vat ? draft.tax.trn : '', groupName: flags.group ? draft.tax.groupName : '', representativeTrn: flags.group ? draft.tax.representativeTrn : '' }, { participantId: id, confirmed: true }, draft.structure]
+        const payloads = [draft.company, { ...draft.tax, trn: flags.vat ? draft.tax.trn : '' }, { participantId: id, confirmed: true }, draft.structure]
         await onboardingAction(tenantId, step, payloads[step])
       }
       setStep((value) => value + 1)
@@ -159,8 +161,7 @@ function WizardForm({ tenantId, initial }) {
           {toggle('tax', 'vatRegistered', 'VAT registered')}
           {flags.vat && text('tax', 'trn', 'TRN', { inputMode: 'numeric', maxLength: 15 })}
           {text('tax', 'tin', 'TIN', { inputMode: 'numeric', maxLength: 10 })}
-          {toggle('tax', 'groupMember', 'VAT Tax Group member')}
-          {flags.group && <><p className="tenant-muted">Each member keeps its own TIN and Participant ID.</p>{text('tax', 'groupName', 'Group name', { required: true })}{text('tax', 'representativeTrn', 'Representative TRN', { inputMode: 'numeric', maxLength: 15 })}</>}
+          <label className="tenant-locked-field">Group TRN (from EmaraTax)<span><Lock size={14} aria-hidden="true" /><input readOnly value={groupTrn || '—'} /></span></label>
         </div>}
         {step === 2 && <label className="tenant-locked-field">Participant ID<span><Lock size={14} aria-hidden="true" /><input readOnly value={id} /></span></label>}
         {step === 3 && <>
@@ -183,15 +184,15 @@ function WizardForm({ tenantId, initial }) {
         {step === 6 && <dl className="tenant-facts">{[
           ['Legal name', initial.legalName ?? draft.company.legalName], ...companyFields.map(([key, label]) => [label, draft.company[key]]),
           ['Emirate', draft.company.emirate], ['Legal registration type', draft.company.legalType], ['VAT registered', flags.vat ? 'Yes' : 'No'],
-          ['TRN', flags.vat ? draft.tax.trn : undefined], ['TIN', draft.tax.tin], ['VAT Tax Group', flags.group ? draft.tax.groupName : 'No'],
-          ['Representative TRN', flags.group ? draft.tax.representativeTrn : undefined], ['Participant ID', id], ['Branches', branches.map((branch) => branch.name).join(', ')],
+          ['TRN', flags.vat ? draft.tax.trn : undefined], ['TIN', draft.tax.tin], ['Group TRN (from EmaraTax)', groupTrn || '—'],
+          ['Participant ID', id], ['Branches', branches.map((branch) => branch.name).join(', ')],
           ['Locations', locations.map((location) => location.name).join(', ')], ['Administrator email', draft.users.email],
         ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
       </fieldset>
       {failure && <p role="alert" className="form-error">{failure}</p>}
       <div className="tenant-actions">
         {step > 0 && step !== 2 && <button type="button" className="tenant-secondary" disabled={busy} onClick={() => { setStep((value) => value - 1); setFailure(''); setFieldErrors({}) }}>Back</button>}
-        <button type="submit" className="tenant-primary" disabled={busy || step === 2 && !id || step === 5 && !preview && !networkReady}>{busy ? 'Working…' : step === 2 || step === 6 ? 'Confirm' : step === 4 && !invited ? 'Send Invite' : 'Next'}</button>
+        <button type="submit" className="tenant-primary" disabled={busy || step === 2 && !id || step === 5 && !preview && !networkReady}>{busy ? 'Working…' : step === 2 || step === 6 ? 'Confirm' : step === 4 && !invited ? 'Invite User' : 'Next'}</button>
       </div>
     </form>
   </main>

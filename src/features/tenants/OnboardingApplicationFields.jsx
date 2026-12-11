@@ -2,10 +2,10 @@
 import { documentTypes, fileLimit } from './onboardingApplicationModel.js'
 import { emirates, legalTypes, participantId } from './model.js'
 
-export const companyFields = [['name','Registered legal name',true], ['tradeName','Trading name'], ['legalType','Legal entity type',true,legalTypes], ['legalId','Registration number',true], ['licence','Trade licence number'], ['registeredAt','Registration date',false,'date'], ['website','Website',false,'url'], ['address','Business address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['postalCode','Postal code']]
-export const taxFields = [['vat','VAT registration',true,['Registered','Not Registered','Pending Registration','Not Applicable']], ['trn','TRN'], ['tin','TIN'], ['vatEffective','VAT effective date',false,'date'], ['groupName','FTA Tax Group reference']]
-export const networkFields = [['readiness','Registration status',true,['Not Registered','Registration Required','Pending','Configured']], ['scheme','Participant scheme'], ['provider','ASP / Access Point'], ['integration','Preferred integration'], ['erp','ERP']]
-export const adminFields = [['name','Full name',true], ['email','Business email',true,'email'], ['phone','Contact number',true,'tel'], ['designation','Designation']]
+const companyFields = [['name','Registered legal name',true], ['tradeName','Trading name'], ['legalType','Legal entity type',true,legalTypes], ['legalId','Registration number',true], ['licence','Trade licence number'], ['registeredAt','Registration date',false,'date'], ['website','Website',false,'url'], ['address','Business address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['postalCode','Postal code']]
+const taxFields = [['vat','VAT registration',true,['Registered','Not Registered','Pending Registration','Not Applicable']], ['trn','TRN'], ['tin','TIN'], ['vatEffective','VAT effective date',false,'date']]
+const networkFields = [['readiness','Registration status',true,['Not Registered','Registration Required','Pending','Configured']], ['scheme','Participant scheme'], ['provider','ASP / Access Point'], ['integration','Preferred integration'], ['erp','ERP']]
+const adminFields = [['name','Full name',true], ['email','Business email',true,'email'], ['phone','Contact number',true,'tel'], ['designation','Designation']]
 const branchFields = [['name','Branch name',true], ['code','Branch code'], ['address','Address',true], ['city','City',true], ['emirate','Emirate',true,emirates], ['contact','Contact person'], ['email','Contact email',false,'email'], ['phone','Contact phone',false,'tel']]
 export const schema = { company: companyFields, tax: taxFields, network: networkFields, admin: adminFields }
 

@@ -1,17 +1,21 @@
 ﻿export const tenantTypes = ['Parent Company', 'Subsidiary']
-export const canEditTenant = (row, permitted) => Boolean(permitted && row && !['Archived', 'Invited'].includes(row.status) && (row.grant?.status ?? row.grantStatus) !== 'Revoked')
-export const pendingStatuses = ['Invited', 'In Onboarding', 'Pending Approval']
-const transitions = { Active: ['Suspended', 'Archived'], Suspended: ['Active', 'Archived'], 'Pending Approval': ['Active', 'Suspended', 'Archived'], 'In Onboarding': ['Archived'], Invited: [] }
+export const canEditTenant = (row, permitted) => Boolean(permitted && row && row.status !== 'Archived' && (row.grant?.status ?? row.grantStatus) !== 'Revoked')
+export const pendingStatuses = ['In Onboarding', 'Pending Approval']
+const transitions = { Active: ['Suspended', 'Archived'], Suspended: ['Active', 'Archived'], 'Pending Approval': ['Active', 'Suspended', 'Archived'], 'In Onboarding': ['Archived'] }
 
 const statusPermission = { Suspended:'tenants:suspend', Archived:'tenants:archive', Active:'tenants:reactivate' }
 export const managedStatusTargets = (status,can) => (transitions[status] ?? []).filter(target=>target==='Active' && status==='Pending Approval' ? can('tenants:approve') : can(statusPermission[target]))
 
 export const companyType = (tenant) => tenant.type ?? (tenant.parentId ? 'Subsidiary' : 'Parent Company')
 export const companyName = (tenant) => tenant.legalName ?? tenant.name
-export const tenantCountry = (tenant) => tenant.country ?? 'AE'
-export const eligibleParents = (rows, id) => rows.filter((row) => row.id !== id && companyType(row) === 'Parent Company' && !row.parentId && !['Archived', 'Suspended', 'Disconnected', 'Invited'].includes(row.status) && row.grant?.status !== 'Revoked')
+export const eligibleParents = (rows, id) => rows.filter((row) => row.id !== id && companyType(row) === 'Parent Company' && !row.parentId && !['Archived', 'Suspended', 'Disconnected'].includes(row.status) && row.grant?.status !== 'Revoked')
 export const previewTargets = (tenant) => tenant.grant?.status === 'Revoked' ? [] : (transitions[tenant.status] ?? [])
-export const onboardingLabel = (tenant) => tenant.stage === 'Complete' ? 'Completed' : tenant.stage ? 'In Progress' : 'Not Started'
+// Stage shown by the tenant list filter; Suspended and Archived rows have none.
+export function listStage(row) {
+  if (['Pending Approval', 'Active'].includes(row.status)) return row.status
+  if (row.status !== 'In Onboarding') return ''
+  return (row.grant?.status ?? row.grantStatus) === 'Active' ? 'Grant created' : 'EmaraTax appointment'
+}
 const normalize = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 
 export function tenantDraftProblem(rows, values, current) {

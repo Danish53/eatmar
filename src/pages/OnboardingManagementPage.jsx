@@ -1,14 +1,14 @@
 ﻿import { previewFixtures } from '../app/previewMode.js'
+import { groupTrnOf } from '../features/tenants/taxGroup.js'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import DataTable from '../components/DataTable.jsx'
 import { UserDialog } from '../features/users/UserAdminControls.jsx'
-import TenantInviteDialog from '../features/tenants/TenantInviteDialog.jsx'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
-import { registerOnboarding, manageOnboardingInvitation, reviewApplication, tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
-import { applicationStatus, appointmentBlocker, emaraTaxSource, setupPending, applicationSections, applicationStatuses, completion, invitationStatus, requiredDocuments, reviewable, submissionProblem } from '../features/tenants/onboardingApplicationModel.js'
+import { registerOnboarding, reviewApplication, tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
+import { applicationStatus, appointmentBlocker, emaraTaxSource, setupPending, applicationSections, applicationStatuses, completion, requiredDocuments, reviewable, submissionProblem } from '../features/tenants/onboardingApplicationModel.js'
 import { eligibleParents } from '../features/tenants/tenantDirectoryModel.js'
 import { schema } from '../features/tenants/OnboardingApplicationFields.jsx'
 import { formatTenantDate } from '../features/tenants/model.js'
@@ -35,8 +35,6 @@ function Directory({ tenants }) {
   const [notice,setNotice] = useState('')
   const [error,setError] = useState('')
   const applications = tenants.flatMap((tenant) => tenant.onboarding ? [{ ...tenant.onboarding,tenant,id:tenant.onboarding.id }] : [])
-  const invites = tenants.flatMap((tenant) => tenant.invitation ? [{ ...tenant.invitation,tenant }] : [])
-  const inviteView = params.get('view') === 'invitations'
   const status = params.get('status') ?? ''
   const source = params.get('source') ?? ''
   const search = params.get('search') ?? ''
@@ -44,15 +42,15 @@ function Directory({ tenants }) {
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
   const reviewer = params.get('reviewer') ?? ''
-  const rows = (inviteView ? invites : applications).filter((row) => {
-    const date = (inviteView ? row.sentAt : row.submittedAt)?.slice(0,10)
-    return (!status || (inviteView ? invitationStatus(row) : applicationStatus(row.status)) === status) && (!type || (row.draft?.company?.type ?? row.tenant.type ?? 'Parent Company') === type)
+  const rows = applications.filter((row) => {
+    const date = row.submittedAt?.slice(0,10)
+    return (!status || applicationStatus(row.status) === status) && (!type || (row.draft?.company?.type ?? row.tenant.type ?? 'Parent Company') === type)
       && (!source || row.source === source) && (!from || date >= from) && (!to || date <= to) && (!reviewer || row.reviewer === reviewer)
-      && [row.id,row.tenant.id,row.tenant.name,row.draft?.company?.name,row.appointment?.reference,inviteView && row.email].some((value) => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))
+      && [row.id,row.tenant.id,row.tenant.name,row.draft?.company?.name,row.appointment?.reference].some((value) => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))
   })
   const pages = Math.max(1,Math.ceil(rows.length / 10))
   const page = Math.min(pages,Math.max(1,Math.floor(Number(params.get('page')) || 1)))
-  const statuses = inviteView ? ['Sent','Accepted','Expired','Revoked'] : applicationStatuses
+  const statuses = applicationStatuses
 
   function filter(key,value) {
     const next = new URLSearchParams(params)
@@ -62,13 +60,7 @@ function Directory({ tenants }) {
     setParams(next,{ replace:key === 'search' })
   }
   function saved(message) { setDialog(null);setNotice(message) }
-  const columns = inviteView ? [
-    {id:'id',label:'Invitation ID'}, {id:'company',label:'Company',render:(row)=>row.tenant.name}, {id:'email',label:'Business email'},
-    {id:'type',label:'Tenant type',render:(row)=>row.tenant.type ?? 'Parent Company'},
-    {id:'sentAt',label:'Sent',render:(row)=>formatTenantDate(row.sentAt)}, {id:'expiresAt',label:'Expires',render:(row)=>formatTenantDate(row.expiresAt)},
-    {id:'status',label:'Status',render:(row)=><TenantPill value={invitationStatus(row)} />},
-    {id:'actions',label:'Actions',render:(row)=><div className="tenant-actions">{['View','Resend','Revoke'].filter((action)=>action==='View'||['Sent','Expired'].includes(invitationStatus(row))).map((action)=><button key={action} type="button" className="tenant-link-button" onClick={()=>{setError('');setDialog({action,row})}}>{action}</button>)}</div>},
-  ] : [
+  const columns = [
     {id:'id',label:'Application ID'}, {id:'company',label:'Company',render:(row)=>names(row,row.tenant)},
     {id:'tenant',label:'Tenant ID',render:(row)=>row.tenant.id}, {id:'type',label:'Tenant type',render:(row)=>row.draft.company?.type ?? row.tenant.type ?? 'Parent Company'},
     {id:'source',label:'Source'}, {id:'submittedAt',label:'Submitted',render:(row)=>formatTenantDate(row.submittedAt)},
@@ -78,25 +70,23 @@ function Directory({ tenants }) {
   ]
   return <div className="tenants-view super-tenants">
     <PageHeader title="Onboarding" actions={<div className="tenant-actions">
-      {inviteView && <button type="button" className="tenant-secondary" onClick={()=>setDialog({action:'Invite'})}>Invite Customer</button>}
       <button type="button" className="tenant-primary" onClick={()=>{setError('');setDialog({action:'Record appointment'})}}>Record EmaraTax Appointment</button>
     </div>} />
     {notice && <p className="company-success" role="status">{notice}</p>}
     <dl className="phase-tenant-kpis">{[['Total applications',applications.length], ...[['Submitted','Pending review'],['Under Review','Under review'],['Action Required','Action required'],[setupPending,'Setup pending'],['Rejected','Rejected']].map(([key,label])=>[label,applications.filter((row)=>applicationStatus(row.status)===key).length])].map(([label,total])=><div className="panel" key={label}><dt>{label}</dt><dd>{total}</dd></div>)}</dl>
     <section className="panel tenant-list-panel">
-      <div className="company-view-switch" role="group" aria-label="Onboarding workspace"><button type="button" aria-pressed={!inviteView} onClick={()=>setParams({})}>Applications</button><button type="button" aria-pressed={inviteView} onClick={()=>setParams({view:'invitations'})}>Invitations</button></div>
-      {!inviteView && <div className="company-view-switch onboarding-status-tabs" role="group" aria-label="Application status">{['',...statuses].map((value)=><button key={value} type="button" aria-pressed={status===value} onClick={()=>filter('status',value)}>{value || 'All Applications'}</button>)}</div>}
+      <div className="company-view-switch onboarding-status-tabs" role="group" aria-label="Application status">{['',...statuses].map((value)=><button key={value} type="button" aria-pressed={status===value} onClick={()=>filter('status',value)}>{value || 'All Applications'}</button>)}</div>
       <div className="tenant-filters onboarding-filters">
         <label>Search<input type="search" value={search} onChange={(event)=>filter('search',event.target.value)} placeholder="Company, ID or reference" /></label>
         <label>Tenant type<select value={type} onChange={(event)=>filter('type',event.target.value)}><option value="">All</option><option>Parent Company</option><option>Subsidiary</option></select></label>
-        {!inviteView && <label>Source<select value={source} onChange={(event)=>filter('source',event.target.value)}><option value="">All sources</option><option>{emaraTaxSource}</option><option>Self-Registration</option><option>Invitation</option></select></label>}
+        <label>Source<select value={source} onChange={(event)=>filter('source',event.target.value)}><option value="">All sources</option><option>{emaraTaxSource}</option><option>Self-Registration</option></select></label>
         <label>Status<select value={status} onChange={(event)=>filter('status',event.target.value)}><option value="">All</option>{statuses.map((value)=><option key={value}>{value}</option>)}</select></label>
-        <label>{inviteView?'Sent from':'Submitted from'}<input type="date" value={from} onChange={(event)=>filter('from',event.target.value)} /></label>
-        <label>{inviteView?'Sent to':'Submitted to'}<input type="date" value={to} onChange={(event)=>filter('to',event.target.value)} /></label>
-        {!inviteView && <label>Reviewer<select value={reviewer} onChange={(event)=>filter('reviewer',event.target.value)}><option value="">All</option>{[...new Set(applications.map((row)=>row.reviewer).filter(Boolean))].map((value)=><option key={value}>{value}</option>)}</select></label>}
-        <button type="button" className="tenant-secondary" onClick={()=>setParams(inviteView ? {view:'invitations'} : {})}>Clear filters</button>
+        <label>Submitted from<input type="date" value={from} onChange={(event)=>filter('from',event.target.value)} /></label>
+        <label>Submitted to<input type="date" value={to} onChange={(event)=>filter('to',event.target.value)} /></label>
+        <label>Reviewer<select value={reviewer} onChange={(event)=>filter('reviewer',event.target.value)}><option value="">All</option>{[...new Set(applications.map((row)=>row.reviewer).filter(Boolean))].map((value)=><option key={value}>{value}</option>)}</select></label>
+        <button type="button" className="tenant-secondary" onClick={()=>setParams({})}>Clear filters</button>
       </div>
-      <DataTable className="tenant-table phase-tenant-table" label={inviteView?'Invitations':'Applications'} columns={columns} rows={rows.slice((page-1)*10,page*10)} emptyMessage={inviteView?'No matching invitations.':'No matching applications.'} />
+      <DataTable className="tenant-table phase-tenant-table" label="Applications" columns={columns} rows={rows.slice((page-1)*10,page*10)} emptyMessage="No matching applications." />
       <footer className="tenant-pagination"><span>{rows.length} results · Page {page} of {pages}</span><div><button disabled={page<=1} onClick={()=>filter('page',page-1)}>Previous</button><button disabled={page>=pages} onClick={()=>filter('page',page+1)}>Next</button></div></footer>
     </section>
     {dialog?.action === 'Record appointment' && <UserDialog title="Record EmaraTax Appointment" label="Record appointment" showClose error={error} close={()=>setDialog(null)} submit={(event)=>{
@@ -113,17 +103,6 @@ function Directory({ tenants }) {
       <label>Business email<input name="email" type="email" required maxLength={254} /></label>
       <label>Appointment reference<input name="reference" required maxLength={120} /></label>
       <label>Evidence reference<input name="evidence" required maxLength={160} /></label>
-    </UserDialog>}
-    {dialog?.action === 'Invite' && <TenantInviteDialog close={()=>setDialog(null)} saved={saved} />}
-    {dialog?.row && <UserDialog title={dialog.action+' invitation'} label={dialog.action==='View'?'Done':dialog.action} showClose error={error} close={()=>setDialog(null)} submit={(event)=>{
-      event.preventDefault()
-      if(dialog.action==='View'){setDialog(null);return}
-      try { manageOnboardingInvitation(dialog.row.id,dialog.action,new FormData(event.currentTarget).get('reason') ?? '');saved('Invitation updated in this browser.') }
-      catch(failure){setError(failure.message)}
-    }}>
-      <strong>{dialog.row.tenant.name}</strong><span>{dialog.row.email}</span><TenantPill value={invitationStatus(dialog.row)} />
-      {dialog.action==='View' && invitationStatus(dialog.row)==='Sent' && <Link to={'/onboarding/invitation/'+dialog.row.id}>Open invitation preview</Link>}
-      {dialog.action==='Revoke' && <label>Reason<textarea name="reason" required maxLength={500} /></label>}
     </UserDialog>}
   </div>
 }
@@ -167,7 +146,7 @@ function Review({ tenant, tenants }) {
         {reviewable(application) && <><button className="tenant-secondary" onClick={()=>open('Request changes')}>Request changes</button><button className="tenant-secondary" onClick={()=>open('Reject application')}>Reject</button><button className="tenant-primary" disabled={Boolean(approvalBlocker)} onClick={()=>open('Approve application')}>Approve</button></>}
         {application.appointment && !application.appointment.reviewedAt && ['Draft','Submitted','Under Review','Action Required'].includes(application.status) && <button type="button" className="tenant-secondary" onClick={()=>open('Review appointment evidence')}>Review appointment evidence</button>}
       </div>
-    </div><Facts items={[[ 'Application ID',application.id],['Tenant ID',<Link to={tenantBase+'/'+tenant.id}>{tenant.id}</Link>],['Tenant type',draft.company?.type],['Tenant status',tenant.status],['Source',application.source],['Appointment reference',application.appointment?.reference],['Submitted',formatTenantDate(application.submittedAt)],['Reviewer',application.reviewer]]} /></header>
+    </div><Facts items={[[ 'Application ID',application.id],['Tenant ID',<Link to={tenantBase+'/'+tenant.id}>{tenant.id}</Link>],['Tenant type',draft.company?.type],['Tenant status',tenant.status],['Source',application.source],['Group TRN (from EmaraTax)',groupTrnOf(tenant)],['Appointment reference',application.appointment?.reference],['Submitted',formatTenantDate(application.submittedAt)],['Reviewer',application.reviewer]]} /></header>
     {notice && <p className="company-success" role="status">{notice}</p>}
     {applicationStatus(application.status) === setupPending && tenant.status !== 'Active' && <div className="phase-tenant-toolbar"><p className="status-warning">Peppol setup, testing and go-live approval are pending.</p><Link className="tenant-secondary" to={'/operations/go-live/' + tenant.id}>Open Go-Live Readiness</Link></div>}
     {reviewable(application) && approvalBlocker && <p className="status-warning">{approvalBlocker}</p>}

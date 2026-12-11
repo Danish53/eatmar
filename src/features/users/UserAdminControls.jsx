@@ -9,13 +9,7 @@ export function userScope(tenantId, extra = {}) {
   return params.size ? '?' + params : ''
 }
 
-export function UserStatus({ status }) {
-  return <span className={'tenant-status ' + status.toLowerCase()}>{({ Invited: 'Pending invitation', Deactivated: 'Inactive' })[status] ?? status}</span>
-}
 
-export function UserAvatar({ user }) {
-  return <span className="user-admin-avatar" aria-hidden="true">{user.avatar ? <img src={user.avatar} alt="" /> : user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0].toUpperCase()).join('')}</span>
-}
 
 export async function userFormData(form) {
   const data = Object.fromEntries(new FormData(form))

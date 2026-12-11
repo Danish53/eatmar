@@ -1,10 +1,9 @@
 ﻿import { useEffect, useState } from 'react'
 import { readManagedAccount, userRequest } from '../users/api.js'
-import { changeLocalTenant, inviteLocalTenant, saveLocalOnboarding, submitLocalOnboarding } from './localTenantState.js'
+import { changeLocalTenant, saveLocalOnboarding, submitLocalOnboarding } from './localTenantState.js'
 
 export const isTenantPreview = () => !readManagedAccount() && sessionStorage.getItem('asp-demo-session') === 'active'
 export const tenantsApi = '/api/super-admin/tenants'
-export const groupsApi = '/api/super-admin/groups'
 export const tenantApi = (id) => tenantsApi + '/' + encodeURIComponent(id)
 
 export function useTenantResource(path, revision = 0) {
@@ -21,19 +20,14 @@ export function useTenantResource(path, revision = 0) {
   return path && result?.path === path && result.revision === revision ? result : {}
 }
 
+export const tenantDisplayId = row => row.tenantNumber ?? row.tenantCode ?? row.tenantId ?? row.id ?? '—'
 export const resourceRows = (data) => data?.rows ?? data?.items ?? data?.records ?? (Array.isArray(data) ? data : [])
 export const tenantIdOf = (row) => row.uuid ?? row.tenantId ?? row.id
 export const tenantDisplayStatus = (row) => (row.grant?.status ?? row.grantStatus) === 'Revoked' ? 'Disconnected' : row.status === 'Disconnected' ? 'Archived' : row.status
-export const sourceLabel = (value) => value === 'EmaraTax' ? 'EmaraTax appointment' : value
-
-export async function sendTenantInvite(values) {
-  if (isTenantPreview()) return inviteLocalTenant(values)
-  return userRequest(tenantsApi + '/invite', { data: values })
-}
 
 export async function tenantAction(id, action, values = {}) {
   if (isTenantPreview()) return changeLocalTenant(id, action, values)
-  const paths = { resend: '/resend-invite', 'revoke-invite': '/revoke-invite', 'delete-invite': '/delete-invite', status: '/status', grant: '/grant/revoke', invite: '/users/invite', branch: '/branches', retry: '/invoices/' + encodeURIComponent(values.invoiceId ?? '') + '/retry-fta' }
+  const paths = { status: '/status', grant: '/grant/revoke', invite: '/users/invite', branch: '/branches', retry: '/invoices/' + encodeURIComponent(values.invoiceId ?? '') + '/retry-fta' }
   return userRequest(tenantApi(id) + paths[action], { data: values })
 }
 

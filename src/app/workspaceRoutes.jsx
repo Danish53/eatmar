@@ -15,7 +15,6 @@ const PeppolOperationsPage = lazy(() => import('../pages/PeppolOperationsPage.js
 const TaxPeppolPage = lazy(() => import('../pages/TaxPeppolPage.jsx'))
 const BillingCommercialPage = lazy(() => import('../pages/BillingCommercialPage.jsx'))
 const DashboardPage = lazy(() => import('../pages/DashboardPage.jsx'))
-const TenantGroupsPage = lazy(() => import('../pages/TenantGroupsPage.jsx'))
 const TenantsPage = lazy(() => import('../pages/TenantsPage.jsx'))
 const TenantEditor = lazy(() => import('../features/tenants/TenantEditor.jsx'))
 const TenantDetailPage = lazy(() => import('../pages/TenantDetailPage.jsx'))
@@ -29,13 +28,13 @@ const RolesPage = lazy(() => import('../pages/RolesPage.jsx'))
 const UserDetailPage = lazy(() => import('../pages/UserDetailPage.jsx'))
 const OperationsPage = lazy(() => import('../pages/OperationsPage.jsx'))
 
-function LegacyTenants({ detail = false, organization = false }) {
+function LegacyTenants({ detail = false }) {
   const { tenantId } = useParams()
   const { search, state } = useLocation()
-  return <Navigate to={'/super-admin/tenants' + (detail ? '/' + encodeURIComponent(tenantId) : '') + (organization ? '?tab=organization' : search)} state={state} replace />
+  return <Navigate to={'/super-admin/tenants' + (detail ? '/' + encodeURIComponent(tenantId) : '') + search} state={state} replace />
 }
 
-const phase4Routes = ['tax-profiles', 'tax-groups', 'participants', 'go-live'].flatMap((module) => [
+const phase4Routes = ['tax-profiles', 'participants', 'go-live'].flatMap((module) => [
   ['/operations/' + module, <TaxPeppolPage key={module} module={module} />],
   ['/operations/' + module + '/:entityId', <TaxPeppolPage key={module} module={module} />],
 ])
@@ -90,14 +89,14 @@ export const workspaceRoutes = [
   ["/operations/users", <UserManagementPage />],
   ["/operations/users/:userId", <UserDetailPage />],
   ["/dashboard", <DashboardPage />],
-  ["/super-admin/groups", <TenantGroupsPage />],
+  ["/super-admin/groups", <Navigate to="/super-admin/tenants" replace />],
+  ["/operations/tax-groups/*", <Navigate to="/super-admin/tenants?taxGroup=in" replace />],
   ["/super-admin/tenants", <TenantsPage />],
   ["/super-admin/tenants/:tenantId/edit", <TenantEditor />],
   ["/super-admin/tenants/:tenantId", <TenantDetailPage />],
   ["/operations/tenants", <LegacyTenants />],
   ["/operations/tenants/new", <LegacyTenants />],
   ["/operations/tenants/:tenantId/onboarding", <LegacyTenants detail />],
-  ["/operations/tenants/:tenantId/group", <LegacyTenants detail organization />],
   ["/operations/tenants/:tenantId", <LegacyTenants detail />],
   ["/operations/:sectionId", <OperationsPage />],
   ...navigationItems.filter((item) => item.planned).map((item) => [routePath(item), <FoundationPage item={item} />]),

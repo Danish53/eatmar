@@ -1,10 +1,8 @@
 ﻿import { Link } from 'react-router-dom'
 import { AccessSearch } from '../users/AccessControls.jsx'
-import { billingMonth } from './commercialFixtures.js'
 import { billingUrl, monthlyRate, record, subscriptionTargets } from './commercialModel.js'
 import PlanEntitlements from './PlanEntitlements.jsx'
-import TenantPill from '../tenants/TenantPill.jsx'
-import { tenantDisplayId } from '../tenants/tenantInvitation.js'
+import { tenantDisplayId } from '../tenants/tenantFlowData.js'
 import { AccountLink, amount, balance, BillingCard, BillingTable, billingDate, col, count, cycleUnit, dateCol, freeRule, invoiceLink,
   invoiceStatus, moneyCol, monthDate, paidDate, paymentLink, paymentMethod, paymentStatus, periodChoices, periodMatches, planLink,
   statusCol, subscriptionLink, tenantLink, usageHistory, View, viewCol } from './BillingPresentation.jsx'

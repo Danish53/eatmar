@@ -1,10 +1,11 @@
 ﻿import { formatTenantDate } from '../tenants/model.js'
-import { normalized } from './invoiceMonitoring.js'
+import { isDraft, normalized } from './invoiceMonitoring.js'
 
-export const statusOptions = ['Created', 'Validated', 'Peppol Delivered', 'Peppol Rejected', 'FTA Reported', 'FTA Failed']
+export const statusOptions = ['Draft', 'Created', 'Validated', 'Peppol Delivered', 'Peppol Rejected', 'FTA Reported', 'FTA Failed']
 export const documentLabels = { 380: 'Tax Invoice', 381: 'Tax Credit Note', 389: 'Self-billed Invoice', 261: 'Self-billed Credit Note', 480: 'Out of scope', 81: 'Credit Note out of scope' }
 
 export function invoiceStatus(row) {
+  if (isDraft(row)) return 'Draft'
   if (row.reporting === 'Rejected') return 'FTA Failed'
   if (['Reported', 'Confirmed'].includes(row.reporting)) return 'FTA Reported'
   if (row.exchange === 'Delivered') return 'Peppol Delivered'

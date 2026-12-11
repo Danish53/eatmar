@@ -1,7 +1,7 @@
 ﻿import { Suspense, useEffect, useRef, useState } from 'react'
 import TenantEnvironmentBanner from '../features/tenants/TenantEnvironmentBanner.jsx'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
+import { Bell, ChevronRight, CircleHelp, Layers3, Menu, Search, X } from 'lucide-react'
 import { canOpen, currentNavigation, navigation, navigationUrl } from '../app/navigation.js'
 import logo from '../assets/logo.png'
 import { PageErrorBoundary, PageState } from './FoundationUI.jsx'

@@ -1,9 +1,7 @@
 ﻿import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import TenantPill from '../tenants/TenantPill.jsx'
-import { tenantDisplayId } from '../tenants/tenantInvitation.js'
-import { tenantDisplayStatus } from '../tenants/tenantFlowData.js'
-import { activeGroups, groupHref, usePreviewGroups } from '../tenants/groupMembership.js'
+import { tenantDisplayStatus, tenantDisplayId } from '../tenants/tenantFlowData.js'
 import { billingMonth } from './commercialFixtures.js'
 import { billingUrl, label, record, subscriptionActions } from './commercialModel.js'
 import { periodStart } from './CommercialDialog.jsx'
@@ -12,7 +10,7 @@ import PlanEntitlements from './PlanEntitlements.jsx'
 import { AccountLink, amount, balance, BillingCard, BillingFacts, BillingTable, billingDate, col, count, cycleUnit, dateCol, invoiceLink,
   invoiceStatus, moneyCol, monthDate, paymentMethod, paymentStatus, planLink, statusCol, subscriptionLink, tenantLink, UsageBar, usageHistory, viewCol } from './BillingPresentation.jsx'
 
-export const summaryTabs = ['Overview','Subscription Details','Billing Account','Linked Tenants','Plan & Entitlements','Usage History','Billing Invoices','Payment History']
+const summaryTabs = ['Overview','Subscription Details','Billing Account','Linked Tenants','Plan & Entitlements','Usage History','Billing Invoices','Payment History']
 const dash = '—'
 const toInvoices = billingUrl('billing-invoices')
 const toSubscriptions = billingUrl('billing-subscriptions')
@@ -75,7 +73,6 @@ function UsageLimits({ rows, plan }) {
 }
 
 export default function BillingDetails({ kind, row, data, entities, params, setParams, open, editable, planAdmin, graceDays }) {
-  const groups = usePreviewGroups()
   const account = usedAccounts(data,row)
   const subscription = kind === 'subscriptions' ? row : record(data.subscriptions,row.subscriptionId ?? row.subscription?.id)
   const plan = kind === 'plans' ? row : record(data.plans,subscription?.planId)
@@ -84,7 +81,6 @@ export default function BillingDetails({ kind, row, data, entities, params, setP
   const requested = params.get('tab') === 'Audit Timeline' && kind === 'subscriptions' ? 'Subscription Details' : params.get('tab')
   const tab = tabs.includes(requested) ? requested : tabs[0]
   const choose = value => { const next = new URLSearchParams(params); next.set('tab',value); setParams(next) }
-  const group = activeGroups(groups).find(item => item.billingAccountId === account?.id)
   const usage = usageHistory(data,entities).filter(item => kind === 'usage' ? item.entityId === row.entityId : item.accountId === account?.id)
   const current = usage.filter(item => item.month === billingMonth)
   const accountOwner = record(entities,account?.tenantId)
@@ -93,7 +89,6 @@ export default function BillingDetails({ kind, row, data, entities, params, setP
     ['Name',account?.name], ['Contact',account?.contact ?? accountOwner?.profile?.contactName],
     ['Email',account?.email], ['Phone',account?.phone], ['Address',account?.address], ['Payment method',paymentMethod(account ?? {})],
     ['VAT/Tax ID',account?.vatId ?? account?.taxId],
-    ...(group ? [['Group',<Link to={groupHref(group.id)}>{group.name}</Link>]] : []),
   ]
   const subscriptionFacts = subscription ? [
     ['Subscription ID',subscription.id], ['Billing account',<AccountLink data={data} row={subscription} />],
@@ -133,7 +128,7 @@ export default function BillingDetails({ kind, row, data, entities, params, setP
         ]} /></BillingCard>
       if (tab === 'Linked Tenants') return <BillingCard title={tab}><BillingTable title={tab} rows={(account?.entityIds ?? []).map(id => record(entities,id)).filter(Boolean)} columns={[
         col('name','Tenant',item => <Link to={tenantLink(item.id)}>{label(item)}</Link>), col('tenantId','Tenant ID',tenantDisplayId),
-        col('type','Type',item => item.id === group?.parentId ? 'Parent' : group?.memberIds.includes(item.id) ? 'Member' : 'Standalone'),
+        col('type','Type',item => account?.model !== 'Group Billing' ? 'Standalone' : item.id === account.tenantId ? 'Parent' : 'Member'),
         statusCol(tenantDisplayStatus), col('joined','Joined',item => billingDate(item.joinedAt ?? item.joined)), viewCol(item => tenantLink(item.id),label),
       ]} /></BillingCard>
       if (tab === 'Billing Invoices') return <BillingCard title={tab}><BillingTable title={tab} rows={subscriptionInvoices.sort((a,b) => b.issued.localeCompare(a.issued))} columns={invoiceColumns(data)} empty="No ASP invoices yet." /></BillingCard>

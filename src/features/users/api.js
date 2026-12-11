@@ -1,6 +1,6 @@
 ﻿import { staticPreview } from '../../app/previewMode.js'
 
-export const onboardingDraftKey = 'asp-tenant-onboarding-draft:'
+const onboardingDraftKey = 'asp-tenant-onboarding-draft:'
 const tokenKey = 'asp-user-management-token'
 const accountKey = 'asp-managed-account'
 const previewInstanceKey = 'asp-preview-server-instance'

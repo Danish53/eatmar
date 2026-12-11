@@ -1,4 +1,4 @@
-export const environmentField = ['environment','Environment']
+const environmentField = ['environment','Environment']
 export const recordFields = {
   'smp-lookups': {
     data:'lookups', status:'result', filters:['participant','tenant','scheme','result','endpointStatus','error'],

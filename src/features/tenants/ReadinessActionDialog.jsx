@@ -6,12 +6,11 @@ import { entityName, integrationMethods, verificationStatuses, gateStatuses, pro
 export default function ReadinessActionDialog({ dialog, rows, close, saved }) {
   const [error,setError] = useState('')
   const action = dialog.action
-  const [entity,setEntity] = useState(dialog.tenant?.id ?? '')
+  const entity = dialog.tenant?.id ?? ''
   const tenant = rows.find(row=>row.id===entity)
   const tax = tenant ? taxProfile(tenant) : {}
-  const group = dialog.group
   const part = dialog.participant ?? {}
-  const refs = { groupId:group?.id, environment:dialog.environment, gate:dialog.gate?.[0], membershipId:dialog.member?.id }
+  const refs = { environment:dialog.environment, gate:dialog.gate?.[0] }
   function submit(event) {
     event.preventDefault()
     const fields = Object.fromEntries([...new FormData(event.currentTarget)].map(([key,value])=>[key,value.trim()]))
@@ -24,20 +23,12 @@ export default function ReadinessActionDialog({ dialog, rows, close, saved }) {
   const taxFields = [
     field('trn','TRN',tax.trn),field('tin','TIN',tax.tin),field('registrationType','Registration type',tax.registrationType),
     select('registration','Registration status',['Not Provided','Registered','Not registered','Pending','Not Applicable'],tax.registration),
-    field('effectiveFrom','Effective from',tax.effectiveFrom,false,'date'),field('effectiveTo','Effective to',tax.effectiveTo,false,'date'),field('groupReference','Tax Group reference',tax.groupReference),
+    field('effectiveFrom','Effective from',tax.effectiveFrom,false,'date'),field('effectiveTo','Effective to',tax.effectiveTo,false,'date'),
   ]
-  const eligible = rows.filter(row=>row.legalEntityId && !['Archived','Invited'].includes(row.status) && row.grant?.status!=='Revoked')
   return <UserDialog title={action} className="phase4-action-dialog" showClose close={close} error={error} label={action==='Approve go-live'?'Confirm go-live':'Save decision'} submit={submit}>
-    {action==='Create Tax Group' && <label>Representative entity<select required value={entity} onChange={event=>setEntity(event.target.value)}><option value="">Select legal entity</option>{eligible.map(row=><option key={row.id} value={row.id}>{entityName(row)}</option>)}</select></label>}
     {tenant && <p><strong>{entityName(tenant)}</strong>{dialog.environment && ' · '+dialog.environment}</p>}
     {action==='Update tax profile' && <div className="tenant-editor-grid">{taxFields}</div>}
-    {['Review tax evidence','Review Tax Group'].includes(action) && select('verification','Verification result',verificationStatuses)}
-    {action==='Create Tax Group' && <div className="tenant-editor-grid">{field('name','Group name','',true)}{field('reference','Group reference','',true)}{field('effectiveFrom','Effective date','',true,'date')}</div>}
-    {action==='Add Tax Group member' && <>
-      <label>Legal entity<select name="memberId" required defaultValue=""><option value="">Select entity</option>{eligible.filter(row=>taxProfile(row).tin && !group.members.some(member=>member.tenantId===row.id&&!member.end)).map(row=><option key={row.id} value={row.id}>{entityName(row)}</option>)}</select></label>
-      {field('effectiveFrom','Effective date','',true,'date')}
-    </>}
-    {action==='End Tax Group membership' && <><p>Member · {entityName(rows.find(row=>row.id===dialog.member.tenantId))}</p>{field('effectiveTo','Effective end date','',true,'date')}</>}
+    {action==='Review tax evidence' && select('verification','Verification result',verificationStatuses)}
     {action==='Record participant' && <div className="tenant-editor-grid">
       {field('identifier','Assigned participant ID',part.identifier,true)}{field('scheme','Assigned scheme / format',part.scheme,true)}
       {select('registration','Registration review',['Pending','Verified','Rejected'],part.registration)}{select('activation','Activation status',['Pending','Active','Inactive'],part.activation)}

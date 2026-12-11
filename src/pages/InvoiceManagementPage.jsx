@@ -4,12 +4,11 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import DataTable from '../components/DataTable.jsx'
 import { PageHeader, PageState } from '../components/FoundationUI.jsx'
 import { useLocalTenants } from '../features/tenants/localTenantState.js'
-import { isTenantPreview, resourceRows, tenantApi, tenantIdOf, tenantsApi, useTenantResource } from '../features/tenants/tenantFlowData.js'
-import { tenantDisplayId } from '../features/tenants/tenantInvitation.js'
+import { isTenantPreview, resourceRows, tenantApi, tenantIdOf, tenantsApi, useTenantResource, tenantDisplayId } from '../features/tenants/tenantFlowData.js'
 import { readManagedAccount } from '../features/users/api.js'
 import { AccessSearch } from '../features/users/AccessControls.jsx'
 import InvoiceEvidencePage from '../features/invoices/InvoiceEvidencePage.jsx'
-import { canInspect, datePart, invoiceBase, invoiceDetailsPath, invoiceId, normalizeInvoice, normalized } from '../features/invoices/invoiceMonitoring.js'
+import { canInspect, datePart, ftaIncomplete, invoiceBase, invoiceDetailsPath, invoiceId, invoiceOutcome, isDraft, normalizeInvoice, normalized } from '../features/invoices/invoiceMonitoring.js'
 import { downloadEvidence, encodeCsv, invoiceDate, invoiceMoney, invoiceStatus, statusOptions, tenantInvoicePath, transportStatus } from '../features/invoices/invoicePresentation.js'
 import { previewInvoiceRows, retryFtaReporting, useReportingRetries } from '../features/invoices/invoiceReportingState.js'
 import { tddStatuses } from '../features/invoices/ftaModel.js'
@@ -26,8 +25,11 @@ const legacyStatus = { Delivered: 'Peppol Delivered', Failed: 'Peppol Rejected' 
 const kpis = [
   ['total', 'Total invoices', () => true],
   ['delivered', 'Delivered (Peppol)', row => row.exchange === 'Delivered'],
-  ['confirmed', 'FTA Confirmed', row => row.reporting === 'Confirmed'],
-  ['failed', 'FTA Failed / Not reported', row => ['Rejected', 'Not reported'].includes(row.reporting)],
+  ['confirmed', 'FTA confirmed', row => row.reporting === 'Confirmed'],
+  ['draft', 'Draft', isDraft],
+  ['pending', 'Pending delivery', row => row.exchange === 'Pending' && !isDraft(row)],
+  ['failed', 'Failed / rejected', row => invoiceOutcome(row) === 'Failed / rejected'],
+  ['unconfirmed', 'FTA not confirmed', ftaIncomplete],
 ]
 
 export default function InvoiceManagementPage() {
@@ -61,7 +63,7 @@ export default function InvoiceManagementPage() {
   }
   const fallbackBack = invoiceBase + '?' + new URLSearchParams({ direction, ...(tenantId ? { tenant: tenantId } : {}) })
   const origin = typeof state?.listUrl === 'string' ? state.listUrl : ''
-  const back = origin === '/dashboard' || [invoiceBase, '/operations/fta-reporting', '/super-admin/groups', tenantInvoicePath(tenantId)]
+  const back = origin === '/dashboard' || [invoiceBase, '/operations/fta-reporting', tenantInvoicePath(tenantId)]
     .some(path => origin.startsWith(path + '?')) ? origin : fallbackBack
   if (invoiceRecordId) {
     const row = rows.find(item => String(invoiceId(item)) === invoiceRecordId && (item.tenantId ?? '') === tenantId)
@@ -114,7 +116,7 @@ export default function InvoiceManagementPage() {
     next.set('direction', direction)
     if (id === 'delivered') next.set('exchange', 'Delivered')
     if (id === 'confirmed') next.set('fta', 'Confirmed')
-    if (id === 'failed') next.set('summary', id)
+    if (!['total', 'delivered', 'confirmed'].includes(id)) next.set('summary', id)
     setParams(next)
   }
   const changeDirection = value => {
@@ -127,6 +129,7 @@ export default function InvoiceManagementPage() {
   const column = (id, label, render, className) => ({ id, label, render, className })
   const columns = [
     column('number', 'Invoice ID', row => <Link {...detailProps(row)}>{row.number ?? invoiceId(row)}</Link>),
+    column('uuid', 'UUID', row => row.uuid ? <span className="invoice-uuid" title={row.uuid}>{row.uuid.slice(0, 8)}…{row.uuid.slice(-4)}</span> : '—'),
     column('tenant', 'Tenant', row => {
       const tenant = tenants.find(item => tenantIdOf(item) === row.tenantId)
       return <div className="invoice-owner">{canViewTenant && row.tenantId ? <Link to={tenantInvoicePath(row.tenantId)}>{row.tenant ?? '—'}</Link> : row.tenant ?? '—'}
@@ -145,7 +148,7 @@ export default function InvoiceManagementPage() {
   const options = values => values.map(value => [value, value])
   const exportCsv = () => downloadEvidence(direction + '-invoices.csv', 'text/csv;charset=utf-8', encodeCsv([
     columns.slice(0, -1).map(item => item.label),
-    ...matches.map(row => [row.number ?? invoiceId(row), row.tenant, invoiceDate(row.issued), invoiceMoney(row.gross, row.currency), invoiceMoney(row.tax, row.currency), invoiceStatus(row), row.reporting, transportStatus(row)]),
+    ...matches.map(row => [row.number ?? invoiceId(row), row.uuid, row.tenant, invoiceDate(row.issued), invoiceMoney(row.gross, row.currency), invoiceMoney(row.tax, row.currency), invoiceStatus(row), row.reporting, transportStatus(row)]),
   ]))
 
   return <div className="tenants-view tenant-directory super-tenants invoice-monitoring invoice-redesign">
@@ -155,8 +158,8 @@ export default function InvoiceManagementPage() {
       <button key={value} type="button" aria-pressed={value === direction} onClick={() => changeDirection(value)}>{value === 'AR' ? 'AR Invoices (Sent)' : 'AP Invoices (Received)'}</button>)}</div>
     {allowed && !loading && !error && (preview || tenantId) && <div className="invoice-kpis" aria-label="Invoice summary">
       {kpis.map(([id, label, test]) => <button type="button" className="panel" key={id} onClick={() => chooseCard(id)}
-        aria-pressed={id === 'delivered' ? filters.exchange === 'Delivered' : id === 'confirmed' ? fta === 'Confirmed' : id === 'failed' ? filters.summary === id : !filters.exchange && !filters.summary && !fta && !status}>
-        <span>{label}</span><strong>{matchingScope.filter(test).length.toLocaleString('en-AE')}</strong><small>of {matchingScope.length} invoices</small>
+        aria-pressed={id === 'delivered' ? filters.exchange === 'Delivered' : id === 'confirmed' ? fta === 'Confirmed' : id !== 'total' ? filters.summary === id : !filters.exchange && !filters.summary && !fta && !status}>
+        <span>{label}</span><strong>{matchingScope.filter(test).length.toLocaleString('en-AE')}</strong>
       </button>)}
     </div>}
     <section className="panel tenant-list-panel">

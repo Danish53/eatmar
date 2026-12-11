@@ -18,7 +18,6 @@ export function chartMonths(month, period) {
 
 export const invoiceSeries = [{ key: 'AR', name: 'Sent', color: 'var(--primary)' }, { key: 'AP', name: 'Received', color: 'var(--focus)' }]
 export const reportingSeries = [{ key: 'Confirmed', name: 'Confirmed', color: 'var(--primary)' }, { key: 'Reported', name: 'Reported', color: 'var(--focus)' }, { key: 'Rejected', name: 'Rejected', color: 'var(--muted)' }]
-export const tenantSeries = [{ key: 'total', name: 'Total tenants', color: 'var(--accent)' }]
 
 function Legend({ series }) {
   return <ul className="overview-legend">{series.map(({ key, color, name }) => <li key={key}><i style={{ background: color }} aria-hidden="true" />{name}</li>)}</ul>
@@ -72,28 +71,4 @@ export function TrendChart({ title, months, series, type, compact = false, legen
   </>
 }
 
-export function SubscriptionChart({ plans, total }) {
-  const [active, setActive] = useState(null)
-  const circumference = 2 * Math.PI * 75
-  return <div className="overview-subscription-chart">
-    <div className="overview-donut">
-      <svg viewBox="0 0 180 180" role="group" aria-label="Active subscriptions by plan">
-        <circle cx="90" cy="90" r="75" fill="none" stroke="var(--border)" strokeWidth="20" />
-        {plans.filter(plan => plan.count > 0).map(plan => {
-          const start = plans.slice(0, plans.indexOf(plan)).reduce((sum, item) => sum + item.count, 0)
-          const description = plan.name + ' — ' + displayNumber(plan.count) + ' (' + Math.round(plan.count / total * 100) + '%)'
-          return <circle key={plan.key} cx="90" cy="90" r="75" fill="none" stroke={plan.color} strokeWidth="20"
-            strokeDasharray={circumference * plan.count / total + ' ' + circumference} strokeDashoffset={-circumference * start / total}
-            transform="rotate(-90 90 90)" tabIndex={0} aria-label={description}
-            onPointerEnter={() => setActive(description)} onPointerLeave={() => setActive(null)}
-            onFocus={() => setActive(description)} onBlur={() => setActive(null)}
-            onKeyDown={event => { if (event.key === 'Escape') setActive(null) }} />
-        })}
-      </svg>
-      <span><strong>{displayNumber(total)}</strong>{!total ? 'No data yet.' : 'Active subscriptions'}</span>
-      {active && <div className="overview-tooltip" role="tooltip">{active}</div>}
-    </div>
-    <Legend series={plans} />
-  </div>
-}
 

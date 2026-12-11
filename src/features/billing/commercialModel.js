@@ -20,20 +20,19 @@ export function billingUrl(module, id, query) {
   return '/operations/' + page + (id ? '/' + encodeURIComponent(id) : '') + (params.size ? '?' + params : '')
 }
 
-export const subscriptions = ['Trial','Active','Past due','Suspended','Cancelled']
-export const models = ['Group Billing','Individual Billing']
+const subscriptions = ['Trial','Active','Past due','Suspended','Cancelled']
+const models = ['Group Billing','Individual Billing']
 export const cycles = ['Monthly','Yearly']
 export const entitlements = ['Invoices', 'FTA Reporting', 'Users & Roles', 'API Keys', 'Webhooks', 'ERP & SFTP', 'Certificates', 'Reports', 'Support SLA']
-export const features = ['ASP Portal','API access','ERP integration','SFTP','Advanced reporting', ...entitlements]
-export const limits = [
+const features = ['ASP Portal','API access','ERP integration','SFTP','Advanced reporting', ...entitlements]
+const limits = [
   ['users','Maximum users'], ['entities','Maximum legal entities'], ['invoices','Monthly invoice volume'],
   ['api','API quota'], ['storage','Storage limit (GB)'],
 ]
-export const date = value => typeof value==='string' ? value.slice(0,10) : ''
+const date = value => typeof value==='string' ? value.slice(0,10) : ''
 export const money = (amount,currency='AED',options={}) => new Intl.NumberFormat('en-AE',{style:'currency',currency,...options}).format(amount)
 export const label = row => row?.legalName ?? row?.name ?? 'Unavailable'
 export const record = (rows,id) => rows.find(row=>row.id===id)
-export const accountName = (data,id) => record(data.accounts,id)?.name ?? 'Unavailable'
 export function allowedBilling(account, preview, permission) {
   if (preview) return true
   if (!account || account.tenantId) return false

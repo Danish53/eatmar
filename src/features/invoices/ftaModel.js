@@ -9,7 +9,7 @@ export const tddHelp = {
 }
 export const tddPlaceholder = 'A TDD submission is generated when the invoice is reported. The FTA response and any confirmation details will appear here once reporting succeeds.'
 const state = value => typeof value === 'string' ? value.trim().toLowerCase() : ''
-export const invalidC3 = row => [row.c3ValidationStatus, row.validationStatus, row.validation?.status, row.validation].some(value => ['failed', 'rejected', 'not_compliant', 'not compliant'].includes(state(value)))
+const invalidC3 = row => [row.c3ValidationStatus, row.validationStatus, row.validation?.status, row.validation].some(value => ['failed', 'rejected', 'not_compliant', 'not compliant'].includes(state(value)))
 export function tddStatus(row) {
   if (invalidC3(row)) return 'Not reported'
   const value = state(row.tddStatus ?? row.ftaStatus ?? row.fta ?? row.reporting?.status ?? row.reporting)

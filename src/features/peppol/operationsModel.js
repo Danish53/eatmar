@@ -3,7 +3,7 @@ import { monitoringFixtures } from '../invoices/invoiceMonitoringFixtures.js'
 import { demoAccessPoints, demoCatalogue, demoCertificates, demoFailures, demoLookups } from './operationsFixtures.js'
 
 export const peppolPath = (module, environment, id) => '/operations/' + module + (id ? '/' + encodeURIComponent(id) : '') + '?environment=' + environment
-export const messageKey = (tenantId, invoiceId, transportId) => JSON.stringify([tenantId ?? null,invoiceId,transportId])
+const messageKey = (tenantId, invoiceId, transportId) => JSON.stringify([tenantId ?? null,invoiceId,transportId])
 export const peppolModules = [
   ['peppol-operations','Operations Overview','peppol:view'],
   ['smp-lookups','SMP Lookup Monitor','smp:view'],

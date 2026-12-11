@@ -6,8 +6,8 @@ export default function DataTable({ columns, rows, label, emptyMessage, classNam
           <th key={id} scope="col" className={className}>{label}</th>
         ))}</tr></thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} onClick={onRowClick ? (event) => { if (!event.target.closest('a, button, summary, details, input, select')) onRowClick(row) } : undefined}>{columns.map(({ id, render, className }) => (
+          {rows.map((row, index) => (
+            <tr key={rowKey(row, index)} onClick={onRowClick ? (event) => { if (!event.target.closest('a, button, summary, details, input, select')) onRowClick(row) } : undefined}>{columns.map(({ id, render, className }) => (
               <td key={id} className={className}>{render ? render(row) : row[id]}</td>
             ))}</tr>
           ))}

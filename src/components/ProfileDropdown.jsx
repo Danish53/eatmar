@@ -1,6 +1,5 @@
 ﻿import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Settings, ChevronDown, LogOut, UserRound } from 'lucide-react'
+import { ChevronDown, LogOut, UserRound } from 'lucide-react'
 
 export default function ProfileDropdown({ onSignOut, name = 'Super Admin', role = 'Platform team' }) {
   const [open, setOpen] = useState(false)

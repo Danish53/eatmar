@@ -11,13 +11,13 @@ const overageDocuments = acaciaUsage.ar + acaciaUsage.ap - starterLimit
 const overUsageCharge = overageDocuments * starterOverageRate
 const vatAmount = Math.round((149 + overUsageCharge) * 5) / 100
 export const billingFixtures = {
-  freeQuotas:['sample-tenant-01'].map(entityId => ({ entityId, tin:'1000000000', signedAt, annualLimit:100, directions:['AR','AP'], snapshot:{ start:signedAt, used:100 } })),
+  freeQuotas:['sample-tenant-01'].map(entityId => ({ entityId, tin:'1000000001', signedAt, annualLimit:100, directions:['AR','AP'], snapshot:{ start:signedAt, used:100 } })),
   plans:[
     {id:'DEMO-PLAN-START',name:'Starter',code:'START',cycle:'Monthly',price:149,currency:'AED',users:5,entities:1,invoices:starterLimit,overageRate:starterOverageRate,api:2000,storage:10,support:'Standard',status:'Active',features:['ASP Portal','API access'],restrictions:'Single legal entity.'},
     {id:'DEMO-PLAN-GROUP',name:'Group',code:'GROUP',cycle:'Yearly',price:3600,currency:'AED',users:25,entities:5,invoices:2000,api:10000,storage:50,support:'Priority',status:'Active',features:['ASP Portal','API access','ERP integration'],restrictions:'SFTP requires a separate agreement.'},
   ],
   accounts:[
-    {id:'DEMO-BA-01',name:'Juniper group account',tenantId:'sample-tenant-01',payerName:'Example Commercial Services',payerRef:'DEMO-PAYER-01',agreement:'DEMO-AGREEMENT-01',signedAt,model:'Group Billing',entityIds:['sample-tenant-01','sample-tenant-02'],status:'Active'},
+    {id:'DEMO-BA-01',name:'Juniper group account',tenantId:'sample-tenant-01',payerName:'Example Commercial Services',payerRef:'DEMO-PAYER-01',agreement:'DEMO-AGREEMENT-01',signedAt,model:'Group Billing',entityIds:['sample-tenant-01','sample-tenant-02','sample-tenant-03'],status:'Active'},
     {id:'DEMO-BA-02',name:'Acacia individual account',tenantId:'sample-tenant-04',payerName:'Sample Acacia Services',payerRef:'DEMO-PAYER-02',agreement:'DEMO-AGREEMENT-02',model:'Individual Billing',entityIds:['sample-tenant-04'],status:'Active'},
   ],
   subscriptions:[

@@ -1,5 +1,5 @@
 ﻿export const auditCategories = ['Tenant', 'User', 'Role', 'Subscription & Billing', 'Invoice', 'Group', 'System']
-export const auditHeaders = ['Date/Time', 'Actor', 'Action', 'Category', 'Tenant', 'Before → After', 'Reason / Error', 'Result', 'Actions']
+const auditHeaders = ['Date/Time', 'Actor', 'Action', 'Category', 'Tenant', 'Before → After', 'Reason / Error', 'Result', 'Actions']
 export const auditDenied = 'You do not have permission to view Audit Logs.'
 const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
 export const auditTime = value => Number.isFinite(Date.parse(value)) ? formatter.format(new Date(value)).replace(/\b(am|pm)\b/i, part => part.toUpperCase()) : '—'

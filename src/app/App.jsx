@@ -90,7 +90,6 @@ export default function App() {
         <Route path="/reset-password" element={<PasswordRecoveryPage key="reset" />} />
         <Route path="/" element={<Navigate to={signedIn ? platformHome : account ? accountHome : '/login'} replace />} />
         <Route path="/onboarding/register" element={<CustomerOnboardingPage registration />} />
-        <Route path="/onboarding/invitation/:inviteId" element={<CustomerOnboardingPage registration />} />
         <Route path="/onboarding/application/:applicationId" element={<CustomerOnboardingPage />} />
         <Route path="/onboarding/help" element={<CustomerOnboardingPage help />} />
         <Route path="/onboarding/:tenantId" element={<TenantOnboardingPage account={account} />} />

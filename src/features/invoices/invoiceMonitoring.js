@@ -1,12 +1,12 @@
 ﻿import { peppolStatus, tddStatus } from './ftaModel.js'
+import { invoiceTrn } from '../tenants/taxGroup.js'
 
 export const invoiceBase = '/operations/invoices'
 export const invoiceId = (row) => row.id ?? row.uuid
 export const text = (value) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 export const normalized = (value) => text(value).trim().toLowerCase()
-export const sourceLabel = (source) => ({ Portal: 'ASP Portal', ERP: 'ERP Integration', API: 'API Integration', Peppol: 'Peppol Network' })[source] ?? source
+const sourceLabel = (source) => ({ Portal: 'ASP Portal', ERP: 'ERP Integration', API: 'API Integration', Peppol: 'Peppol Network' })[source] ?? source
 export const mask = (value) => text(value) ? '•••• ' + text(value).slice(-4) : undefined
-export const labels = { business: 'Business status', validation: 'Validation status', exchange: 'Exchange status', receipt: 'Receipt status', reporting: 'FTA reporting', erp: 'ERP delivery', routing: 'Routing status' }
 
 export function invoiceDetailsPath(row, tab) {
   const params = new URLSearchParams({ direction: row.direction })
@@ -17,7 +17,7 @@ export function invoiceDetailsPath(row, tab) {
 
 export function normalizeInvoice(row, direction, tenant) {
   const supplier = row.supplier ?? row.seller ?? {}
-  const tenantIdentity = row.demo && tenant ? { trn:tenant.trn, tin:tenant.tin, participantId:tenant.participantId, taxRegistered:tenant.vatRegistered, address:tenant.profile?.address, phone:tenant.profile?.phone, email:tenant.profile?.email ?? tenant.email } : {}
+  const tenantIdentity = row.demo && tenant ? { trn:invoiceTrn(tenant, row.issuedAt ?? row.issued ?? row.issueDate), tin:tenant.tin, participantId:tenant.participantId, taxRegistered:tenant.vatRegistered, address:tenant.profile?.address, phone:tenant.profile?.phone, email:tenant.profile?.email ?? tenant.email } : {}
   const buyer = row.buyer ?? {}
   const legalEntityId = row.legalEntityId ?? row.legalEntity?.id
   const routing = row.routingStatus ?? row.routing?.status
@@ -47,20 +47,14 @@ export const canInspect = (account, preview, permission) => preview || Boolean(a
 export const list = (value) => Array.isArray(value) ? value.filter((row) => row && typeof row === 'object') : []
 export const datePart = (value) => text(value).slice(0,10)
 
+// A draft is saved on the ASP but not yet submitted: no validation, delivery or FTA reporting has happened.
+export const isDraft = row => normalized(row.business ?? row.businessStatus ?? row.status) === 'draft'
+
 export function invoiceOutcome(row) {
+  if (isDraft(row)) return 'Draft'
   if (row.exchange === 'Failed' || normalized(row.business) === 'rejected' || normalized(row.validation) === 'failed' || ['Rejected','Withdrawn'].includes(row.reporting)) return 'Failed / rejected'
   if (row.reporting === 'Confirmed') return 'FTA confirmed'
   return row.exchange === 'Delivered' ? 'Delivered' : 'Pending'
 }
 
-export function invoiceStatusCounts(rows) {
-  return [ ['Delivered','exchange','Delivered'], ['Pending','exchange','Pending'], ['Peppol failed','exchange','Failed'],
-    ['FTA Rejected','reporting','Rejected'], ['FTA Not reported','reporting','Not reported'], ['FTA Confirmed','reporting','Confirmed'],
-  ].map(([label,field,status])=>[label,rows.filter(row=>row[field]===status).length])
-}
 
-export function invoiceMetrics(rows, sent) {
-  if (sent) return [['Total AR invoices',rows.length],...invoiceStatusCounts(rows)]
-  return [[sent ? 'Total AR invoices' : 'Total AP invoices', rows.length],
-    ...['Delivered','Pending','Failed / rejected','FTA confirmed'].map(label => [label, rows.filter(row => invoiceOutcome(row) === label).length])]
-}

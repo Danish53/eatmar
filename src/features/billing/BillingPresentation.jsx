@@ -25,7 +25,7 @@ export const invoiceStatus = row => ['Paid','Overdue'].includes(row.status) ? ro
 export const paymentStatus = row => row.status === 'Paid' ? 'Completed' : row.status
 
 export const periodChoices = [['all', 'All periods'], ['current', 'Current month'], ['last', 'Last month'], ['quarter', 'Last quarter']]
-export const offsetMonth = offset => {
+const offsetMonth = offset => {
   const [year, month] = billingMonth.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 7)
 }
@@ -70,7 +70,7 @@ export function paymentMethod(row) {
   return /^cash$/i.test(method) ? 'Cash' : '—'
 }
 
-export function completedPayments(data, invoice) {
+function completedPayments(data, invoice) {
   return data.payments.filter(row => row.invoiceId === invoice.id && paymentStatus(row) === 'Completed')
 }
 export function balance(data, invoice) {

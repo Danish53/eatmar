@@ -5,7 +5,6 @@ export const navigation = [
   { label: 'Workspace', items: [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, path: '/dashboard' },
     { id: 'tenants', label: 'Tenant Management', icon: Building2, path: '/super-admin/tenants', permission: 'tenants:view' },
-    { id: 'groups', label: 'Groups', icon: Layers3, path: '/super-admin/groups', permission: 'tenants:view' },
     { id: 'onboarding', label: 'Onboarding', icon: ClipboardList, permission: 'tenants:view', hidden: true },
     { id: 'master-data', label: 'Master Data', icon: Database, hidden: true },
   ] },
@@ -19,7 +18,6 @@ export const navigation = [
   ] },
   { label: 'Tax & Peppol Management', hidden: true, items: [
     { id: 'tax-profiles', label: 'Tax Profiles', icon: Landmark, permission: 'tenants:view' },
-    { id: 'tax-groups', label: 'Tax Groups', icon: Layers3, permission: 'tenants:view' },
     { id: 'go-live', label: 'Go-Live Readiness', icon: ShieldCheck, permission: 'tenants:view' },
   ] },
   { label: 'Peppol Operations', hidden: true, items: [
@@ -67,7 +65,6 @@ const platformAreas = {
 export function canOpen(item, account) {
   if (!account) return true
   if (account.tenantId) return false
-  if (item.id === 'groups' && ['Operations', 'Support', 'Billing'].includes(account.role)) return true
   if (item.permission === 'billing:view' && ['Operations', 'Support', 'Finance'].includes(account.role)) return true
   if (account.role === 'Super Admin' || ['Auditor', 'Read-only Auditor'].includes(account.role)) return true
   const modules = platformAreas[account.role]

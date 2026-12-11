@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import DataTable from '../../components/DataTable.jsx'
 import { entitlements } from './commercialModel.js'
 
-export const planEntitlements = entitlements.filter(name => name !== 'Support SLA')
+const planEntitlements = entitlements.filter(name => name !== 'Support SLA')
 export const productDecision = 'Webhooks and ERP & SFTP are Group-only — our product decision, not an MoF rule.'
 const restricted = ['Webhooks', 'ERP & SFTP']
 

@@ -4,7 +4,6 @@ export const supportCategories = ['Invoice / Peppol delivery', 'FTA reporting', 
 export const supportPriorities = ['Low', 'Medium', 'High', 'Urgent']
 export const supportStatuses = ['New', 'Open', 'In Progress', 'Waiting on Tenant', 'Resolved', 'Closed']
 export const supportPath = 'support-tickets'
-export const supportReadRoles = ['Super Admin', 'Support', 'Operations', 'Billing', 'Auditor']
 
 const hour = 3_600_000
 const day = 24 * hour
@@ -12,7 +11,7 @@ const dubaiOffset = 4 * hour
 const dayStart = time => Math.floor((time + dubaiOffset) / day) * day - dubaiOffset
 const workday = time => ![0, 6].includes(new Date(time + dubaiOffset).getUTCDay())
 
-export function addBusinessTime(start, duration) {
+function addBusinessTime(start, duration) {
   let date = dayStart(start)
   let remaining = duration
   while (remaining > 0) {

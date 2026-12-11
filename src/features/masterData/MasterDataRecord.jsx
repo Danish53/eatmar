@@ -5,7 +5,7 @@ import { categories, referenceOptions, validateRecord } from './masterDataModel.
 
 export const usedMessage = 'This record has been used on an invoice and cannot be deleted. You can deactivate it instead.'
 
-export function MasterStatus({ status }) {
+function MasterStatus({ status }) {
   return <span className={'tenant-status ' + (status === 'Active' ? 'active' : 'archived')}>{status}</span>
 }
 

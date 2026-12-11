@@ -1,5 +1,4 @@
-﻿import { groupStatus, previewGroupsSnapshot } from '../tenants/groupMembership.js'
-import { readLocalTenantState } from '../tenants/localTenantState.js'
+﻿import { readLocalTenantState } from '../tenants/localTenantState.js'
 import { previewSeats } from '../users/previewPeople.js'
 import { readPlatformPolicy } from '../users/platformPolicy.js'
 import { billingFixtures } from './commercialFixtures.js'
@@ -8,16 +7,10 @@ import { commercialSnapshot, endDate, tenantCommercial } from './commercialModel
 
 const storageKey = 'asp-billing-commercial-preview'
 
+// An archived tenant leaves a shared billing account unless it owns that account.
 function linkedBillingAccounts(data) {
-  return data.accounts.map(account => {
-    const groups = previewGroupsSnapshot()
-    const group = groups.find(row => !row.removed && groupStatus(row) === 'Active' && row.billParent && row.billingAccountId === account.id)
-    const groupAccount = account.model === 'Group Billing' && groups.some(row => row.parentId === account.tenantId)
-    const subscription = data.subscriptions.find(row => row.accountId === account.id && !['Suspended', 'Cancelled'].includes(row.status))
-    const parentPaid = data.plans.some(plan => plan.id === subscription?.planId && plan.code === 'GROUP')
-    if (group && parentPaid) return { ...account, entityIds: [group.parentId, ...group.memberIds] }
-    return groupAccount ? { ...account, entityIds: [account.tenantId] } : account
-  })
+  const archived = new Set(readLocalTenantState().filter(row => row.status === 'Archived').map(row => row.id))
+  return data.accounts.map(account => ({ ...account, entityIds: account.entityIds.filter(id => id === account.tenantId || !archived.has(id)) }))
 }
 
 export function readCommercial() {

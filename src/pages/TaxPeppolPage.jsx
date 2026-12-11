@@ -9,7 +9,7 @@ import { useLocalTenants, tenantBase } from '../features/tenants/localTenantStat
 import { isTenantPreview } from '../features/tenants/tenantFlowData.js'
 import { formatTenantDate } from '../features/tenants/model.js'
 import { companyType } from '../features/tenants/tenantDirectoryModel.js'
-import { approved, certificateStatus, currentMembership, entityName, environments, gateBlocker, gates, groupRecords, mask, modulePath, modules, production, readiness, taxProfile, verificationStatuses } from '../features/tenants/readinessModel.js'
+import { approved, certificateStatus, entityName, environments, gateBlocker, gates, mask, modulePath, modules, production, readiness, taxProfile } from '../features/tenants/readinessModel.js'
 import { getOperationsData, peppolPath } from '../features/peppol/operationsModel.js'
 import '../styles/taxPeppol.css'
 
@@ -18,7 +18,6 @@ const timestamp = (value) => value ? new Date(value).toLocaleString('en-AE',{tim
 const labelOf = (rows,id) => rows.find(row=>row.id===id)?.name ?? '—'
 const col = (id,label,render) => ({ id,label,render })
 const facts = (record, fields) => fields.map(([key,name])=>[name,record?.[key]])
-const groupMembers = (group) => group.members.filter(member=>currentMembership(member))
 function Facts({ items }) {
   return <dl className="tenant-facts phase4-facts">{items.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
 }
@@ -38,47 +37,42 @@ export default function TaxPeppolPage({ module }) {
   if (!isTenantPreview() || !previewFixtures) return <PageState type="error" message="Tax and Peppol management requires the Super Admin development preview." />
   const [id,title,kind] = modules.find(([key])=>key===module)
   const base = modulePath(id)
-  const entities = rows.filter(row=>row.legalEntityId && row.status!=='Invited')
-  const groups = groupRecords(entities)
+  const entities = rows.filter(row=>row.legalEntityId)
   const environment = (params.get('environment') ?? params.get('Environment')) === 'Sandbox' ? 'Sandbox' : 'Production'
-  const group = kind==='groups' ? groups.find(row=>row.id===entityId) : null
-  const tenant = entities.find(row=>row.id===(group?.representativeId ?? entityId))
+  const tenant = entities.find(row=>row.id===entityId)
   const participant = tenant?.phase4?.participants?.[environment]
   const editable = tenant && tenant.status !== 'Archived' && tenant.grant?.status !== 'Revoked'
-  const open = (action,extra={})=>setDialog({action,tenant,group,environment,participant,...extra})
+  const open = (action,extra={})=>setDialog({action,tenant,environment,participant,...extra})
   const button = (action,label=action,extra)=> <button type="button" className="tenant-secondary" onClick={()=>open(action,extra)}>{label}</button>
   const saved = (message)=>{setDialog(null);setNotice(message)}
-  if (entityId && (!tenant || (kind==='groups'&&!group) || (kind==='readiness'&&!approved(tenant)))) return <PageState type="error" message="This entity record is unavailable." />
+  if (entityId && (!tenant || (kind==='readiness'&&!approved(tenant)))) return <PageState type="error" message="This entity record is unavailable." />
 
   return <div className="tenants-view super-tenants phase4-workspace">
     {entityId && <Link className="tenant-back" to={kind==='participant'?base+'?environment='+environment:base}>Back to {title}</Link>}
-    <PageHeader title={entityId ? (group?.name || entityName(tenant)) : title} actions={!entityId && kind==='groups' ? button('Create Tax Group') : undefined} />
+    <PageHeader title={entityId ? entityName(tenant) : title} />
     {notice && <p role="status" className="company-success">{notice}</p>}
-    {entityId ? <Detail key={module+entityId} {...{kind,tenant,participant,environment,group,groups,entities,editable,button,open,params,setParams}} /> :
-      <Directory {...{kind,base,entities,groups,environment,params,setParams}} />}
+    {entityId ? <Detail key={module+entityId} {...{kind,tenant,participant,environment,entities,editable,button,open,params,setParams}} /> :
+      <Directory {...{kind,base,entities,environment,params,setParams}} />}
     {dialog && <ReadinessActionDialog dialog={dialog} rows={rows} close={()=>setDialog(null)} saved={saved} />}
   </div>
 }
 
-function Directory({ kind,base,entities,groups,environment,params,setParams }) {
-  const list = kind==='groups' ? groups : kind==='readiness' ? entities.filter(approved) : kind==='participant' ? entities.map(tenant=>({ ...tenant, tenantId:tenant.id, environment, participant:tenant.phase4?.participants?.[environment] })) : entities
-  const entity = row=>kind==='groups' ? entities.find(item=>item.id===row.representativeId) : row
+function Directory({ kind,base,entities,environment,params,setParams }) {
+  const list = kind==='readiness' ? entities.filter(approved) : kind==='participant' ? entities.map(tenant=>({ ...tenant, tenantId:tenant.id, environment, participant:tenant.phase4?.participants?.[environment] })) : entities
   const link = row=>base+'/'+encodeURIComponent(row.tenantId ?? row.id)+(kind==='participant'?'?environment='+row.environment:'')
   const columns = {
     tax:[col('entity','Legal entity',row=>entityName(row)),col('tenant','Tenant / Parent',row=>row.parentId?labelOf(entities,row.parentId):row.name),col('type','Entity type',companyType),col('trn','TRN',row=>mask(taxProfile(row).trn)),col('tin','TIN',row=>mask(taxProfile(row).tin)),col('registration','Registration',row=>taxProfile(row).registration),col('verification','Verification',row=>badge(taxProfile(row).verification)),col('verified','Last verified',row=>formatTenantDate(taxProfile(row).reviewedAt)),col('reverify','Reverification',row=>taxProfile(row).reverify?'Required':'—')],
-    groups:[col('reference','Group reference'),col('name','Group name'),col('representative','Representative',row=>labelOf(entities,row.representativeId)),col('count','Members',row=>groupMembers(row).length),col('status','Group status',()=>badge('Recorded')),col('verification','Verification',row=>badge(row.verification)),col('effectiveFrom','Effective from',row=>formatTenantDate(row.effectiveFrom)),col('verified','Last reviewed',row=>formatTenantDate(row.reviewedAt))],
     participant:[col('identifier','Participant ID',row=>row.participant?.identifier ?? 'Not configured'),col('entity','Legal entity',entityName),col('tenant','Tenant',row=>row.name),col('scheme','Scheme',row=>row.participant?.scheme),col('registration','Registration',row=>badge(row.participant?.registration)),col('activation','Activation',row=>badge(row.participant?.activation)),col('smp','Recorded SMP review',row=>badge(row.participant?.smp ?? 'Not Checked')),col('documents','Document types',row=>row.participant?.documents),col('processes','Processes',row=>row.participant?.processes),col('certificate','Certificate',row=>badge(certificateStatus(row.participant))),col('accessPoint','Access Point',row=>row.participant?.accessPoint),col('environment','Environment'),col('last','Last recorded check',row=>timestamp(row.participant?.lastChecked))],
-    readiness:[col('tenant','Tenant',row=>row.name),col('entity','Legal entity',entityName),col('participant','Production participant',row=>production(row)?.identifier ?? 'Not configured'),...gates.filter(([key])=>['tax','participant','technical','integration','invoice','reporting'].includes(key)).map(([key,name])=>col(key,name,row=>badge(row.phase4?.gates?.[key]?.status ?? 'Not Started'))),col('readiness','Readiness',row=>badge(readiness(row,groups).status)),col('status','Operational status',row=>badge(row.status))],
+    readiness:[col('tenant','Tenant',row=>row.name),col('entity','Legal entity',entityName),col('participant','Production participant',row=>production(row)?.identifier ?? 'Not configured'),...gates.filter(([key])=>['tax','participant','technical','integration','invoice','reporting'].includes(key)).map(([key,name])=>col(key,name,row=>badge(row.phase4?.gates?.[key]?.status ?? 'Not Started'))),col('readiness','Readiness',row=>badge(readiness(row).status)),col('status','Operational status',row=>badge(row.status))],
   }[kind]
   const filters = {
     tax:[['Tenant',row=>row.name],['Entity type',companyType],['Verification',row=>taxProfile(row).verification],['Registration',row=>taxProfile(row).registration]],
-    groups:[['Verification',row=>row.verification],['Representative',row=>labelOf(entities,row.representativeId)]],
     participant:[['Tenant',row=>row.name],['Legal entity',entityName],['Participant ID',row=>row.participant?.identifier],['Scheme',row=>row.participant?.scheme],['Registration',row=>row.participant?.registration],['Participant status',row=>row.participant?.activation ?? 'Unavailable'],['SMP',row=>row.participant?.smp ?? 'Not Checked'],['Certificate',row=>certificateStatus(row.participant)],['Access Point',row=>row.participant?.accessPoint]],
-    readiness:[['Tenant',row=>row.name],['Legal entity',entityName],['Readiness',row=>readiness(row,groups).status],['Environment',()=>'Production'],['Testing',row=>row.phase4?.gates?.invoice?.status ?? 'Not Started'],['Final approval',row=>row.phase4?.decision?'Recorded':'Pending']],
+    readiness:[['Tenant',row=>row.name],['Legal entity',entityName],['Readiness',row=>readiness(row).status],['Environment',()=>'Production'],['Testing',row=>row.phase4?.gates?.invoice?.status ?? 'Not Started'],['Final approval',row=>row.phase4?.decision?'Recorded':'Pending']],
   }[kind]
   const search = params.get('q') ?? ''
   const results = list.filter(row=>filters.every(([label,get])=>!params.get(label)||params.get(label)===get(row)) &&
-    [entity(row)?.name,entity(row)?.legalName,entity(row)?.id,row.name,row.reference,row.participant?.identifier,...(kind==='tax'?[taxProfile(row).trn,taxProfile(row).tin]:[])].some(value=>String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())))
+    [row.name,row.legalName,row.id,row.participant?.identifier,...(kind==='tax'?[taxProfile(row).trn,taxProfile(row).tin]:[])].some(value=>String(value ?? '').toLowerCase().includes(search.trim().toLowerCase())))
   if (kind==='participant' && params.get('sort')==='checked') results.sort((a,b)=>(Date.parse(b.participant?.lastChecked)||0)-(Date.parse(a.participant?.lastChecked)||0))
   const pages = Math.max(1,Math.ceil(results.length/10))
   const page = Math.min(pages,Math.max(1,Math.floor(Number(params.get('page'))||1)))
@@ -102,14 +96,14 @@ function Directory({ kind,base,entities,groups,environment,params,setParams }) {
   </section>
 }
 
-function Detail({ kind,tenant,participant,environment,group,groups,entities,editable,button,open,params,setParams }) {
+function Detail({ kind,tenant,participant,environment,entities,editable,button,open,params,setParams }) {
   const tax = taxProfile(tenant)
   const parent = entities.find(row=>row.id===tenant.parentId)
-  const summary = readiness(tenant,groups)
-  const tabs = {tax:['Tax profile','Verification','Change history'],groups:['Group details','Members','Change history'],participant:['Participant','SMP metadata','Endpoint & certificate','Operational activity','Change history'],readiness:['Readiness checklist','Change history']}[kind]
+  const summary = readiness(tenant)
+  const tabs = {tax:['Tax profile','Verification','Change history'],participant:['Participant','SMP metadata','Endpoint & certificate','Operational activity','Change history'],readiness:['Readiness checklist','Change history']}[kind]
   const tab = tabs.includes(params.get('tab')) ? params.get('tab') : tabs[0]
   const choose = (key,value)=>{const next=new URLSearchParams(params);next.set(key,value);setParams(next)}
-  const history = (tenant.phase4?.history ?? []).filter(row=>kind==='tax'?row.action.toLowerCase().includes('tax')&&!row.action.includes('Group'):kind==='groups'?row.after?.id===group.id:kind==='participant'?row.after?.environment===environment:row.action.startsWith('Review gate') || row.action==='Approve go-live')
+  const history = (tenant.phase4?.history ?? []).filter(row=>kind==='tax'?row.action.toLowerCase().includes('tax')&&!row.action.includes('Group'):kind==='participant'?row.after?.environment===environment:row.action.startsWith('Review gate') || row.action==='Approve go-live')
   return <>
     <section className="panel tenant-record-header">
       <Facts items={[[ 'Legal entity',entityName(tenant)],['Entity ID',tenant.legalEntityId],['Tenant',<Link to={tenantBase+'/'+tenant.id}>{tenant.name}</Link>],['Entity type',companyType(tenant)],['Parent company',parent && <Link to={tenantBase+'/'+parent.id}>{entityName(parent)}</Link>],['Country',tenant.country ?? 'AE'],['Emirate',tenant.emirate],['Registered address',tenant.profile?.address]]} />
@@ -119,20 +113,14 @@ function Detail({ kind,tenant,participant,environment,group,groups,entities,edit
     <section className="panel tenant-record-body">
       <nav className="tenant-detail-tabs phase4-tabs" aria-label="Details sections">{tabs.map(value=><button className="tenant-link-button" type="button" key={value} aria-pressed={tab===value} onClick={()=>choose('tab',value)}>{value}</button>)}</nav>
       <div className="tenant-record-content phase4-content">
-        {tab==='Tax profile'&&<><Facts items={[...facts(tax,[['trn','TRN'],['tin','TIN'],['registrationType','Registration type'],['registration','Registration status'],['effectiveFrom','Effective from'],['effectiveTo','Effective to'],['groupReference','Tax Group reference']]),['Current membership',groups.filter(group=>groupMembers(group).some(member=>member.tenantId===tenant.id)).map(group=><Link key={group.id} to={modulePath('tax-groups')+'/'+group.id}>{group.reference}</Link> )],['Tax Group status',groups.some(group=>groupMembers(group).some(member=>member.tenantId===tenant.id))?'Recorded':tax.groupReference||tenant.vatGroup?.member?'Pending review':'Not Applicable']]} />{editable&&button('Update tax profile')}</>}
+        {tab==='Tax profile'&&<><Facts items={[...facts(tax,[['trn','TRN'],['tin','TIN'],['registrationType','Registration type'],['registration','Registration status'],['effectiveFrom','Effective from'],['effectiveTo','Effective to']]),]} />{editable&&button('Update tax profile')}</>}
         {tab==='Verification'&&<><Facts items={[['Verification status',badge(tax.verification)],...facts(tax,[['source','Verification source'],['reviewer','Reviewed by'],['evidence','Evidence reference'],['result','Last result']]),['Reviewed',timestamp(tax.reviewedAt)],['Reverification',tax.reverify?'Required':'—']]} />{editable&&<div className="tenant-actions">{button('Review tax evidence')}{button('Request reverification')}</div>}</>}
-        {tab==='Group details'&&<><Facts items={[...facts(group,[['reference','Group reference'],['effectiveFrom','Effective from'],['effectiveTo','Effective to'],['source','Verification source'],['evidence','Evidence'],['reviewer','Reviewer']]),['Status','Recorded'],['Verification',badge(group.verification)],['Reviewed',timestamp(group.reviewedAt)]]} />{editable&&button('Review Tax Group')}</>}
-        {tab==='Members'&&<>{editable&&button('Add Tax Group member')}<DataTable label="Group members" className="tenant-table phase4-table" rows={group.members} emptyMessage="No members recorded." columns={[
-          col('entity','Legal entity',row=><Link to={modulePath('tax-profiles')+'/'+row.tenantId}>{labelOf(entities,row.tenantId)}</Link>),
-          col('tin','TIN',row=>mask(taxProfile(entities.find(entity=>entity.id===row.tenantId) ?? {}).tin)),col('role','Role',row=>row.tenantId===group.representativeId?'Representative':'Member'),col('start','Effective from'),col('end','Effective to'),col('evidence','Evidence'),col('endEvidence','End evidence'),
-          col('actions','Actions',row=>editable&&!row.end&&row.tenantId!==group.representativeId?button('End Tax Group membership','End membership',{member:row}):'—'),
-        ]} /></>}
         {tab==='Participant'&&<><Facts items={[...facts(participant,[['identifier','Assigned participant ID'],['scheme','Scheme / format'],['registration','Registration status'],['activation','Activation status'],['accessPoint','Assigned ASP / Access Point'],['registeredAt','Registration date']]),['Environment',environment],['Status',participant?'Recorded':'Not configured']]} />{editable&&button('Record participant',participant?'Update participant':'Record participant')}</>}
         {tab==='SMP metadata'&&<><p className="tenant-muted">Manually recorded configuration and review references.</p><Facts items={[[ 'Lookup status',badge(participant?.smp ?? 'Not Checked')],['Last checked',timestamp(participant?.lastChecked)],...facts(participant,[['expected','Expected participant match'],['metadata','Service metadata reference'],['documents','Supported documents'],['processes','Supported process IDs'],['endpoint','Endpoint metadata reference'],['evidence','Review evidence']])]} />{editable&&participant&&button('Record metadata check')}</>}
         {tab==='Endpoint & certificate'&&<><Facts items={[...facts(participant,[['endpoint','Endpoint reference'],['endpointStatus','Endpoint status'],['certificate','Certificate reference'],['certificateExpiry','Certificate expiry'],['evidence','Review evidence']]),['Certificate status',badge(certificateStatus(participant))],['Last checked',timestamp(participant?.lastChecked)],['Environment',environment]]} />{['Expired','Expiring','Invalid'].includes(certificateStatus(participant))&&<p className="status-warning">Certificate status requires attention.</p>}{editable&&participant&&button('Record metadata check','Record endpoint and certificate check')}</>}
         {tab==='Readiness checklist'&&<>
           <label className="phase4-progress">{summary.passed} of {gates.length} prerequisite gates passed<progress max={gates.length} value={summary.passed} /></label>
-          <DataTable label="Readiness gates" className="tenant-table phase4-table" emptyMessage="No gates available." rows={[...gates.map(gate=>({id:gate[0],gate,decision:tenant.phase4?.gates?.[gate[0]],blocker:gateBlocker(tenant,gate[0],groups)})),{id:'final',gate:['final','Final approval','All prerequisite gates pass and an authorized approver confirms go-live.'],decision:tenant.phase4?.decision?{...tenant.phase4.decision,status:'Passed'}:null}]} columns={[
+          <DataTable label="Readiness gates" className="tenant-table phase4-table" emptyMessage="No gates available." rows={[...gates.map(gate=>({id:gate[0],gate,decision:tenant.phase4?.gates?.[gate[0]],blocker:gateBlocker(tenant,gate[0])})),{id:'final',gate:['final','Final approval','All prerequisite gates pass and an authorized approver confirms go-live.'],decision:tenant.phase4?.decision?{...tenant.phase4.decision,status:'Passed'}:null}]} columns={[
             col('gate','Gate',row=>row.gate[1]),col('pass','Pass condition',row=>row.gate[2]),col('status','Status',row=>badge(row.blocker&&row.decision?.status==='Passed'?'Blocked':row.decision?.status??'Not Started')),col('evidence','Evidence',row=>row.decision?.evidence),col('reviewer','Reviewed by',row=>row.decision?.actor),col('time','Review date',row=>timestamp(row.decision?.at)),col('reason','Comments',row=>[row.decision?.reason,row.decision?.methods?.join(', ')].filter(Boolean).join(' ? ')),col('actionRequired','Action required',row=>row.decision?.requiredAction || row.blocker),
             col('actions','Actions',row=>editable&&row.id!=='final'?button('Review gate','Record review',{gate:row.gate}):'—'),
           ]} />

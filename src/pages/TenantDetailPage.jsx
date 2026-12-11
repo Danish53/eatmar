@@ -1,7 +1,7 @@
 ﻿import UserDirectory from '../features/users/UserDirectory.jsx'
 import { useState } from 'react'
 import { ArrowLeft, ExternalLink, Pencil } from 'lucide-react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { AccessSearch } from '../features/users/AccessControls.jsx'
 import AuditTable from '../features/users/AuditTable.jsx'
 import { demoAuditRows } from '../features/users/demoAudit.js'
@@ -13,11 +13,13 @@ import { useUserData } from '../features/users/useUserData.js'
 import { readManagedAccount } from '../features/users/api.js'
 import { formatTenantDate } from '../features/tenants/model.js'
 import { changeLocalTenant, tenantBase, useLocalTenants } from '../features/tenants/localTenantState.js'
-import { isTenantPreview, resourceRows, tenantAction, tenantApi, tenantDisplayStatus, useTenantResource } from '../features/tenants/tenantFlowData.js'
+import { isTenantPreview, resourceRows, tenantAction, tenantApi, tenantDisplayStatus, tenantsApi, useTenantResource, tenantDisplayId } from '../features/tenants/tenantFlowData.js'
 import TenantOnboardingProgress from '../features/tenants/TenantOnboardingProgress.jsx'
-import { TenantInviteActionDialog, TenantRowMenu } from '../features/tenants/TenantRowMenu.jsx'
-import { invitationWindow, inviteStatusText, tenantDisplayId, useInviteClock } from '../features/tenants/tenantInvitation.js'
-import GroupMembershipCard from '../features/tenants/GroupMembershipCard.jsx'
+import { TenantRowMenu } from '../features/tenants/TenantRowMenu.jsx'
+import GroupEntitiesTab from '../features/tenants/GroupEntitiesTab.jsx'
+import VatTaxGroupCard from '../features/tenants/VatTaxGroupCard.jsx'
+import { TrnValue } from '../features/tenants/TaxGroupCells.jsx'
+import { groupTrnOf, taxGroupRecord, vatTrnOf } from '../features/tenants/taxGroup.js'
 import TenantPill from '../features/tenants/TenantPill.jsx'
 import { TenantEditorDialog } from '../features/tenants/TenantEditor.jsx'
 import { CopyValue, DetailCard, DetailFacts, TenantRecordTable, UsageBar } from '../features/tenants/TenantDetailCards.jsx'
@@ -35,6 +37,7 @@ import '../styles/tenantDirectory.css'
 import '../styles/tenantDetailDesign.css'
 
 const tabs = [['overview', 'Overview'], ['organization', 'Organization Profile'], ['tax', 'Tax & Peppol'], ['users', 'Users'], ['invoices', 'Invoices'], ['billing', 'Quota & Billing'], ['certificates', 'Certificates'], ['audit', 'Audit Log']]
+const entitiesTab = ['entities', 'Group Entities']
 const aliases = { company: 'organization', structure: 'organization', locations: 'organization', branches: 'organization', documents: 'organization', 'legal-tax': 'tax', grant: 'tax', peppol: 'tax', activity: 'audit' }
 const reasons = new Set(['status', 'grant', 'delete-branch'])
 const titles = { status: 'Change Status', grant: 'Revoke Grant', branch: 'Add Branch', document: 'Upload Document', 'edit-document': 'Edit Document', 'delete-document': 'Delete Document', 'delete-branch': 'Delete Branch' }
@@ -56,8 +59,6 @@ export default function TenantDetailPage() {
 
 function TenantDetail({ tenantId }) {
   const [params, setParams] = useSearchParams()
-  const inviteNow = useInviteClock()
-  const navigate = useNavigate()
   const { state } = useLocation()
   const [revision, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -76,8 +77,11 @@ function TenantDetail({ tenantId }) {
   const [invoiceFilter, setInvoiceFilter] = useState({ status: '', fta: '', q: '', from: '', to: '' })
   const requested = params.get('tab')
   const selected = aliases[requested] ?? requested
-  const tab = tabs.find(([id]) => id === selected) ?? tabs[0]
+  const tabList = taxGroupRecord(tenant) ? [...tabs.slice(0, 3), entitiesTab, ...tabs.slice(3)] : tabs
+  const tab = tabList.find(([id]) => id === selected) ?? tabList[0]
   const back = state?.listUrl ?? tenantBase
+  const groupTrnQuery = taxGroupRecord(tenant)?.trn
+  const groupList = useTenantResource(!preview && groupTrnQuery && ['tax', 'entities'].includes(tab[0]) ? tenantsApi + '?' + new URLSearchParams({ groupTrn: groupTrnQuery, limit: '50' }) : null, revision)
   const tenantAudit = useUserData(!preview && tenant && ['audit', 'overview'].includes(tab[0]) && can('audit:view') ? 'audit-logs/tenant' + userScope(tenantId) : null, revision)
 
   const direction = params.get('direction') === 'AP' ? 'AP' : 'AR'
@@ -140,8 +144,6 @@ function TenantDetail({ tenantId }) {
     finally { setBusy(false) }
   }
 
-  const invite = invitationWindow(tenant, inviteNow)
-  const inviteAction = ['resend', 'revoke-invite', 'delete-invite'].includes(dialog?.type)
   const selectStatus = (next) => open('status', null, next)
 
   function content() {
@@ -149,8 +151,6 @@ function TenantDetail({ tenantId }) {
       case 'overview': return <div className="tenant-detail-grid tenant-detail-overview">
         <div className="tenant-detail-stack">
           <TenantOnboardingProgress tenant={tenant} grant={grant} plan={subscription?.status === 'Active'} />
-          <GroupMembershipCard {...{ tenant, tenantId, preview, revision }} tenants={local} canManage={preview || account?.role === 'Super Admin'}
-            saved={message => { setNotice(message); refresh(value => value + 1) }} />
           <DetailCard title="Recent Activity" action={<Link to="?tab=audit" state={{ listUrl: back }}>View all</Link>}>
             <DataTable className="tenant-table" label="Recent Activity" rows={activity.slice(0, 5)} emptyMessage="No records yet" columns={[
               { id: 'at', label: 'Time', render: row => auditTime(row.at) }, { id: 'actor', label: 'Actor' }, { id: 'action', label: 'Action' },
@@ -158,7 +158,7 @@ function TenantDetail({ tenantId }) {
           </DetailCard>
         </div>
         <div className="tenant-detail-stack">
-          <DetailCard title="Account Status"><DetailFacts values={[[ 'Status', <TenantPill value={status} />], ['Grant Status', grant ? <TenantPill value={grant.status} /> : 'No grant recorded'], ['Plan', plan?.name ?? 'No plan']]} />{choose}</DetailCard>
+          <DetailCard title="Account Status"><DetailFacts values={[[ 'Status', <TenantPill value={status} />], ['Grant Status', grant ? <TenantPill value={grant.status} /> : 'No grant recorded'], ['Plan', plan?.name ?? 'No plan'], ...(status === 'Pending Approval' ? [['Group TRN (from EmaraTax)', groupTrnOf(tenant)]] : [])]} />{choose}</DetailCard>
           <DetailCard title="Quota Snapshot">{grant && plan ? <><UsageBar label="Invoice volume this month" used={usage?.totals?.invoices ?? usage?.invoices} limit={plan.invoices} />
             {quota ? <p>{quota.remaining} of {quota.limit} free left · resets {formatTenantDate(quota.reset)}</p> : <p className="tenant-detail-empty">No free quota recorded.</p>}</> : <p className="tenant-detail-empty">No quota recorded.</p>}</DetailCard>
           <DetailCard title="Quick Actions"><div className="tenant-detail-quick">
@@ -178,8 +178,8 @@ function TenantDetail({ tenantId }) {
         <TenantRecordTable kind="documents" rows={tenant.documents ?? []} {...(editable && { add: () => open('document'), edit: row => open('edit-document', row), remove: row => open('delete-document', row) })} />
       </div>
       case 'tax': return <div className="tenant-detail-grid">
-        <DetailCard title="Tax Identity"><DetailFacts values={[[ 'TRN', <CopyValue value={tenant.trn} label="TRN" />], ['TIN', <CopyValue value={tenant.tin} label="TIN" />],
-          ['Legal registration type', profile.legalType ?? tenant.legalType], ['VAT status', tenant.vatRegistered === false || !tenant.trn ? 'Not registered' : 'Registered'], ['Tax Group', tenant.vatGroup?.name]]} /></DetailCard>
+        <DetailCard title="Tax Identity"><DetailFacts values={[[ 'TRN', <><CopyValue value={vatTrnOf(tenant)} label="TRN" />{groupTrnOf(tenant) && <small className="tenant-trn-label">Group TRN</small>}</>], ['TIN', <CopyValue value={tenant.tin} label="TIN" />],
+          ['Legal registration type', profile.legalType ?? tenant.legalType], ['VAT status', tenant.vatRegistered === false || !vatTrnOf(tenant) ? 'Not registered' : 'Registered']]} /></DetailCard>
         <div className="tenant-detail-stack">
           <DetailCard title="Peppol">{grant?.status !== 'Active' && <p className="tenant-muted">Peppol disabled until a Grant is active.</p>}
             <DetailFacts values={[[ 'Participant ID', <CopyValue value={grant?.status === 'Active' ? participant : null} label="Participant ID" />],
@@ -190,10 +190,11 @@ function TenantDetail({ tenantId }) {
             <DetailFacts values={[[ 'Grant ID', grant.grant_id ?? grant.id], ['Grant Status', <TenantPill value={grant.status} />], ['Granted date', formatTenantDate(grant.createdAt ?? grant.created_at)], ['Source', 'EmaraTax appointment']]} />
             <div className="tenant-actions"><a className="tenant-secondary" href="https://eservices.tax.gov.ae/" target="_blank" rel="noreferrer">View in EmaraTax <ExternalLink size={14} aria-hidden="true" /></a>
               {grant.status === 'Active' && can('support:revoke_access') && <button type="button" className="tenant-secondary" onClick={() => open('grant')}>Revoke Grant</button>}</div>
-          </> : <div className="tenant-detail-empty"><p>No grant recorded — this tenant cannot send, receive or report to FTA yet.</p>
-            {tenant.status === 'Invited' && invite.replaceable && !invite.cooling && can('tenants:onboard') && <button type="button" className="tenant-secondary" onClick={() => open('resend')}>Resend Invite</button>}</div>}</DetailCard>
+          </> : <div className="tenant-detail-empty"><p>No grant recorded — this tenant cannot send, receive or report to FTA yet.</p></div>}</DetailCard>
         </div>
+        <div className="tenant-detail-wide"><VatTaxGroupCard tenant={tenant} tenants={preview ? local : resourceRows(groupList.data)} listUrl={back} /></div>
       </div>
+      case 'entities': return <GroupEntitiesTab tenant={tenant} tenants={preview ? local : resourceRows(groupList.data)} listUrl={back} />
       case 'users': return <DetailCard title="Users"><UserDirectory tenant={{ id: tenantId, name: companyName(tenant), status }} openInvite={params.get('invite') === '1'} /></DetailCard>
       case 'invoices': {
         const allowed = can(direction === 'AR' ? 'invoices:view-sent' : 'invoices:view-received')
@@ -270,24 +271,26 @@ function TenantDetail({ tenantId }) {
   return <div className="tenants-view tenant-directory super-tenants tenant-detail-design">
     <Link className="tenant-back" to={back}><ArrowLeft size={15} aria-hidden="true" /> Back to tenants</Link>
     <header className="tenant-detail-header">
-      <div><div className="tenant-detail-name"><h1>{companyName(tenant)}</h1><TenantPill value={status} /></div>
+      <div><div className="tenant-detail-name"><h1>{companyName(tenant)}</h1><TenantPill value={status} />{taxGroupRecord(tenant) && <span className="tenant-group-badge">{taxGroupRecord(tenant).representativeId === tenantId ? 'Tax Group' : 'Group member'} · {taxGroupRecord(tenant).name || 'VAT Tax Group'}</span>}</div>
         <p className="tenant-detail-id">Tenant ID: {tenantDisplayId(tenant)}</p>
-        {tenant.status === 'Invited' && <p className="tenant-detail-id">{inviteStatusText(invite)}</p>}
       </div>
       <div className="tenant-detail-actions">
         {canEditTenant(tenant, can('tenants:edit')) && <button className="tenant-secondary" type="button" onClick={() => open('edit')}><Pencil size={15} aria-hidden="true" /> Edit Tenant</button>}
         <TenantRowMenu row={tenant} href={tenantBase + '/' + encodeURIComponent(tenantId)} state={{ listUrl: back }} targets={targets}
-          onStatus={selectStatus} mayInvite={can('tenants:onboard')} now={inviteNow} onInvite={type => open(type)} />
+          onStatus={selectStatus} />
         {canApprove && <button className="tenant-primary" type="button" onClick={() => open('approve')}>Approve</button>}
       </div>
     </header>
     <dl className="panel tenant-detail-summary">{[
+      ['Tax Group', taxGroupRecord(tenant) ? <>{taxGroupRecord(tenant).name || 'VAT Tax Group'}<small className="tenant-trn-label">{taxGroupRecord(tenant).representativeId === tenantId ? 'Representative' : 'Member'}</small></> : 'Individual'],
       ['Tenant Type', companyType(tenant) === 'Subsidiary' ? 'Subsidiary' : local.some(row => row.parentId === tenantId) || tenant.hasSubsidiaries ? 'Parent' : 'Standalone'],
-      ['Participant ID', participant], ['TIN', tenant.tin], ['TRN', tenant.trn], ['Joined Date', formatTenantDate(tenant.joinedAt ?? tenant.joined)],
+      ['Participant ID', taxGroupRecord(tenant)?.representativeId === tenantId ? 'Per entity' : participant], ['TIN', tenant.tin], ['TRN', <TrnValue tenant={tenant} />], ['Joined Date', formatTenantDate(tenant.joinedAt ?? tenant.joined)],
     ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
-    <nav className="panel tenant-detail-tabs super-tenant-tabs" aria-label="Tenant detail sections">{tabs.map(([id, label]) =>
+    <nav className="panel tenant-detail-tabs super-tenant-tabs" aria-label="Tenant detail sections">{tabList.map(([id, label]) =>
       <Link key={id} to={'?tab=' + id} state={{ listUrl: back }} aria-current={tab[0] === id ? 'page' : undefined}>{label}</Link>)}</nav>
     {(notice || state?.notice) && <p role="status" className="company-success">{notice || state.notice}</p>}
+    {status === 'Suspended' && <p className="status-warning">Tenant suspended — sending, receiving and FTA reporting are disabled until it is reactivated.</p>}
+    {status === 'Archived' && <p className="status-warning">Tenant archived — read-only. It no longer sends, receives or reports to FTA.</p>}
     {disconnected && <p className="status-warning">Grant revoked — tenant disconnected. Re-appoint in EmaraTax to reconnect.</p>}
     <div className="tenant-detail-pane">{sub.error ? <DetailCard title={tab[1]}><p role="alert">{sub.error.message}</p>
       <button type="button" className="tenant-secondary" onClick={() => refresh(value => value + 1)}>Retry</button></DetailCard> : listKey && !preview && !disconnected && (tab[0] === 'invoices' || !Array.isArray(tenant[listKey])) && !sub.data ? <p role="status">Loading…</p> : content()}</div>
@@ -298,8 +301,7 @@ function TenantDetail({ tenantId }) {
       <label>Certificate name<input required maxLength={120} /></label><label>File<input type="file" required /></label><label>Expiry date<input type="date" required /></label>
       <p className="tenant-muted">Certificate uploads require a connected backend.</p>
     </UserDialog>}
-    {inviteAction && <TenantInviteActionDialog type={dialog.type} row={tenant} close={() => setDialog(null)} saved={message => { if (dialog.type === 'delete-invite') { navigate(back, { replace: true, state: { notice: message } }); return } setDialog(null); setNotice(message); refresh(value => value + 1) }} />}
-    {dialog && !inviteAction && !['status', 'approve', 'edit', 'subsidiary', 'certificate'].includes(dialog.type) && <UserDialog title={dialog.type === 'choose-plan' ? 'Choose plan' : dialog.type === 'branch' && dialog.row ? 'Edit Branch' : titles[dialog.type]} label={dialog.type.startsWith('delete-') ? 'Delete' : dialog.type === 'branch' || dialog.type === 'edit-document' ? 'Save' : 'Confirm'} className={dialog.type.startsWith('delete-') ? 'tenant-danger-confirm' : ''} busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
+    {dialog && !['status', 'approve', 'edit', 'subsidiary', 'certificate'].includes(dialog.type) && <UserDialog title={dialog.type === 'choose-plan' ? 'Choose plan' : dialog.type === 'branch' && dialog.row ? 'Edit Branch' : titles[dialog.type]} label={dialog.type.startsWith('delete-') ? 'Delete' : dialog.type === 'branch' || dialog.type === 'edit-document' ? 'Save' : 'Confirm'} className={dialog.type.startsWith('delete-') ? 'tenant-danger-confirm' : ''} busy={busy} error={failure} close={() => setDialog(null)} submit={submit}>
       {dialog.type === 'status' && <><p>Current status: <TenantPill value={status} /></p><label>New status<select name="status" required defaultValue=""><option value="">Select status</option>{targets.map((value) => <option key={value}>{value}</option>)}</select></label></>}
       {dialog.type === 'choose-plan' && <><label>Plan<select name="plan" required defaultValue=""><option value="">Select a plan</option>{readCommercial().plans.filter(row=>['START','GROUP'].includes(row.code)&&row.status==='Active').map(row=><option key={row.id} value={row.id}>{row.name} · {money(row.price,row.currency)} {row.cycle}</option>)}</select></label><p className="tenant-muted">Test activation. Payment is not collected.</p></>}
       {dialog.type === 'branch' && <><label>Branch name<input name="name" defaultValue={dialog.row?.name} required maxLength={120} /></label><label>Address<input name="address" defaultValue={dialog.row?.address ?? dialog.row?.location} required maxLength={254} /></label><label>Trade licence<input name="licence" defaultValue={dialog.row?.licence ?? dialog.row?.tradeLicence} maxLength={120} /></label><p className="tenant-muted">A branch uses the parent tenant's Participant ID — no separate TIN or Peppol ID.</p></>}
